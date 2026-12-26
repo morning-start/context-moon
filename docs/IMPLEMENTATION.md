@@ -87,17 +87,25 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 
 ### M2 — 会话连续性、策略与管理
 
-- [ ] `session.start/prompt/compact/end/state`：注册会话、journal、状态块；
+- [x] `session.start/prompt/compact/end/state`：注册会话、journal、状态块；
       状态块有界、确定性、整行/指针化；与上游共享 `events` 契约。
-- [ ] `hook.pre`：无限定整文件读取的大小判断与拒绝；有范围读取放行；错误/超时放行。
+      — 已做：start 写 meta hint、prompt 写 events、state/compact 返回 ≤2048 字节状态块；`ctx_resume` 无 seq 走状态块；见 [M2-FINDINGS.md](M2-FINDINGS.md)。
+- [x] `hook.pre`：无限定整文件读取的大小判断与拒绝；有范围读取放行；错误/超时放行。
       在 `ctx_execute` 不可用时，拒绝文案只提供确实存在的替代方式（范围读取等），不要指向未实现工具。
-- [ ] `ctx_stats`、`ctx_purge`、`ctx_doctor`；只做显式清理/只读诊断；FTS、计数、owner 清理一致。
-- [ ] `doctor` CLI 的兼容入口（只读检查；常用 flags/退出码按上游对齐）；`setup` 命令放到 M5 完整对齐。
+      — 已做：>16KB 无范围 read deny、ranged/小文件 allow、失败放行、Claude PreToolUse fixture；文案不出现 `ctx_execute`。
+- [x] `ctx_stats`、`ctx_purge`、`ctx_doctor`；只做显式清理/只读诊断；FTS、计数、owner 清理一致。
+      — 已做 stats/purge/doctor（`core/admin`）；owner cleanup 与上游 owner 标记的共存仍未做。
+- [x] `doctor` CLI 的兼容入口（只读检查；常用 flags/退出码按上游对齐）；`setup` 命令放到 M5 完整对齐。
+      — 已做 `doctor [--cwd]` 只读；flags/输出格式的完整上游对齐仍待复核。
 - [ ] daemon 空闲退出/自动拉起；SQLite 并发压力测试；上游 owner/cleanup 共存测试。
+      — 自动拉起已有（M1）；本轮未做空闲退出、句柄池、并发 in-flight 与 owner/cleanup 共存测试。
 - [ ] 更多错误分类（schema 不支持、DB 忙/损坏、版本不一致）与本地日志。
+      — 部分完成：只读 doctor 能报不支持 schema/损坏文件；daemon 协议版本不一致仍未强制拒绝（见 M2-FINDINGS）。
 
 验收：多会话/多进程并发写 10 万级字节输出无损坏、无忙等；kill daemon 重启后状态块与索引仍正确；
 `ctx_purge` 后 FTS 与其他表无残留不一致。
+
+> M2 状态（2026-12-26）：第一段已跑通（`tests/m2-gate.ps1` → `M2_GATE_OK`）。未完成：空闲退出、句柄池、并发 in-flight、owner/cleanup 共存、真实多进程 10 万级压力验收、真实宿主接入。详见 [M2-FINDINGS.md](M2-FINDINGS.md)。
 
 ### M3 — 宿主接入
 

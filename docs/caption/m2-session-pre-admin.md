@@ -12,7 +12,7 @@
 - [x] 3. `core/admin`：`stats`/`purge`/`doctor` 及工具接入 — gate: stats 来自 DB、purge 后各表与 FTS 无残留、doctor 只读；经 MCP 与 tool.call 可用 | owner: admin-core
 - [x] 4. `doctor` CLI 只读入口 — gate: 健康库 exit 0、损坏/不支持 schema exit 1、无写入副作用
 - [x] 5. 验收 gate：多会话隔离、100KB 级输出索引、daemon 重启状态块、purge 后完整性 — gate: `tests/m2-gate.ps1` 全 PASS
-- [ ] 6. M2 文档与提交 — gate: 更新 IMPLEMENTATION M2 勾选与 `docs/M2-FINDINGS.md`，`moon check`/`moon test` 通过，commit 完成
+- [x] 6. M2 文档与提交 — gate: 更新 IMPLEMENTATION M2 勾选与 `docs/M2-FINDINGS.md`，`moon check`/`moon test` 通过，commit 完成 (entry 7)
 
 ## Dispatch
 | item | owner | write scope | wave | gate |
@@ -60,3 +60,16 @@
 - Did: 初版 gate 因 verifier 设 `bytes > 100000` 而失败（2000 行实际 94892 bytes），改为 2500 行后通过；gate 的 Fail 清理 daemon 漏掉 `$script:daemonProc = $p`，导致失败时 daemon 残留使 wrapper 挂起，已补上；错误输出改为落文件避免管道被 daemon 继承而阻塞。
 - Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File tests/m2-gate.ps1` → 全 PASS，末行 `M2_GATE_OK`（exit 0）；`M2_DB_OK`；无残留 daemon；全仓 `moon check --target native` exit 0、`moon test --target native` → 30/30。
 - Outcome: done
+
+## 7. 固化 M2 文档并提交（item 6）
+- Saw: M2 第一段的实现与 gate 已稳定；`core/store` 的句柄池、daemon 空闲退出/并发 in-flight、owner/cleanup 共存仍未做，不能在 IMPLEMENTATION 中勾成完成。
+- Decided: 新增 `docs/M2-FINDINGS.md`，IMPLEMENTATION 的 M2 前四项（session、hook.pre、admin 工具、doctor CLI）勾选并附证据/限制；daemon 空闲退出/句柄池/并发压力/owner 共存与“更多错误分类”保留未勾选并写部分完成说明。
+- Did: 新增 `docs/M2-FINDINGS.md`；更新 `docs/IMPLEMENTATION.md` M2 条与状态行；更新 `docs/README.md` 文档地图；清理临时测试数据脚本不进入仓库；运行最终 check/test。
+- Evidence: `moon check --target native` exit 0（0 errors）；`moon test --target native` → `Total tests: 30, passed: 30, failed: 0.`；`tests/m2-gate.ps1` → `M2_GATE_OK`；`node spike/admin_probe/verify.mjs` → `ALL PASS (140 checks)`；无残留 daemon。
+- Outcome: done
+
+## Close
+- Gate: `moon check --target native` exit 0；`moon test --target native` → 30/30；`tests/m2-gate.ps1` → `M2_GATE_OK`；`spike/session_probe` → `SESSION_OK`；`node spike/admin_probe/verify.mjs` → `ALL PASS (140 checks)`；M2 DB 独立校验 `M2_DB_OK`。
+- Criteria: (1) `core/session` 写出 events、`session.start/prompt/compact/state/end` RPC 可用；`ctx_resume` 无 seq 返回 ≤2048 字节、两次调用一致、重启后仍可重建、session 隔离（session probe + gate step 1/7）✓；(2) `hook.pre` 20KB 整读 deny、ranged/小文件 allow、daemon 不可用 fail-open、文案无 ctx_execute（gate step 3）✓；(3) `ctx_stats`/`ctx_purge`/`ctx_doctor` 经 MCP 与 tool.call 可用；stats 来自 SQL、purge 后五表与 FTS 无残留且其它 session 保留、doctor 只读（gate step 4/6 + admin 140 检查）✓；(4) doctor CLI 健康 exit 0、损坏/不支持 schema exit 1（gate step 5 + v11 副本）✓；(5) M2 gate 覆盖多会话隔离、约 118KB PostToolUse 输出、重启状态块、purge 后完整性（gate step 2/6/7）✓；(6) `M2-FINDINGS`/IMPLEMENTATION/README 更新并提交 ✓。
+- Dead ends: PowerShell 5.1 向原生 exe 传含引号的 JSON 参数会丢引号（session RPC 全部 `invalid JSON`）→ `rpc_probe` 增加 `rawfile` 从文件读请求；初始 M2 DB verifier 断言 `bytes > 100000` 而 2000 行实际 94892 → gate 输出改为 2500 行；gate 的 `Fail` 清理没有真正拿到 daemon 进程（`$script:daemonProc` 漏赋值），失败时 daemon 残留并继承管道使外层 `Out-String` 挂起 → 补 `$script:daemonProc = $p` 并改用日志文件重定向；`hook` 平台/事件全局重命名曾影响 MCP 的 `method` 字段（M1 已记）；子代理在跑时不可 `git add -A`（M1 教训）。
+- Unverified: daemon 空闲退出、Store 句柄池、并发 in-flight、多进程 10 万级压力验收、上游 owner/cleanup 共存；`ctx_resume` 状态块只是最新事件优先的 M2 最小实现（非上游完整评分/衰减）；`session.compact` 返回同一状态块、`session.end` 仅确认；`hook` 只覆盖 Claude PostToolUse（stdout 对象）与 PreToolUse（read 整读），fixture 为手工构造非真实录制；MCP 会话身份来自进程环境；`doctor` 的真实磁盘损坏/`integrity_check != ok` 分支未实测；上游 context-mode@2.2.25 fixture 仍未重生成；DSH/Codex/Pi 真实宿主接入属 M3；Unix socket/跨用户 ACL 未测。

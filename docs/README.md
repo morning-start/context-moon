@@ -24,6 +24,7 @@
 | 8 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | 里程碑、交付顺序、测试与验收、工程化检查表、实现前的验证项 |
 | 9 | [M0-FINDINGS.md](M0-FINDINGS.md) | M0 技术底座验证结论：选型、实测命令/输出、未验证项 |
 | 10 | [M1-FINDINGS.md](M1-FINDINGS.md) | M1 共享核心竖切结论：daemon/RPC、工具、MCP/hook 入口、限制与未验证项 |
+| 11 | [M2-FINDINGS.md](M2-FINDINGS.md) | M2 第一段：session/状态块、hook.pre、stats/purge/doctor、限制与未验证项 |
 
 只想快速找回约定时，先看本页「已定结论」和 [CONTRACTS.md](CONTRACTS.md)。
 
