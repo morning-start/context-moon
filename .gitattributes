@@ -1,0 +1,4 @@
+* text=auto
+
+# Git hooks are run by sh and must keep LF line endings on Windows too.
+.githooks/* text eol=lf
