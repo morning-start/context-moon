@@ -21,6 +21,12 @@ extern "c" fn cm_sqlite_prepare_raw(db : Int64, sql : Bytes) -> Int64 = "cm_sqli
 extern "c" fn cm_sqlite_finalize_raw(st : Int64) -> Int32 = "cm_sqlite_finalize"
 
 ///|
+extern "c" fn cm_sqlite_reset_raw(st : Int64) -> Int32 = "cm_sqlite_reset"
+
+///|
+extern "c" fn cm_sqlite_last_insert_rowid_raw(db : Int64) -> Int64 = "cm_sqlite_last_insert_rowid"
+
+///|
 #borrow(value)
 extern "c" fn cm_sqlite_bind_text_raw(st : Int64, index : Int32, value : Bytes) -> Int32 = "cm_sqlite_bind_text"
 
@@ -159,4 +165,15 @@ pub fn Stmt::column_text(self : Stmt, index : Int32) -> String {
 ///|
 pub fn Stmt::finalize(self : Stmt) -> Unit {
   ignore(cm_sqlite_finalize_raw(self.handle))
+}
+
+///|
+pub fn Stmt::reset(self : Stmt) -> Unit raise SqliteError {
+  let rc = cm_sqlite_reset_raw(self.handle)
+  guard rc == 0 else { raise SqliteError(errmsg(self.db.handle)) }
+}
+
+///|
+pub fn Db::last_insert_rowid(self : Db) -> Int64 {
+  cm_sqlite_last_insert_rowid_raw(self.handle)
 }

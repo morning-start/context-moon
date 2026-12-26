@@ -64,6 +64,16 @@ MOONBIT_FFI_EXPORT
 int32_t cm_sqlite_finalize(int64_t st) {
   return sqlite3_finalize((sqlite3_stmt *)(intptr_t)st);
 }
+MOONBIT_FFI_EXPORT
+int32_t cm_sqlite_reset(int64_t st) {
+  return sqlite3_reset((sqlite3_stmt *)(intptr_t)st);
+}
+
+MOONBIT_FFI_EXPORT
+int64_t cm_sqlite_last_insert_rowid(int64_t db) {
+  return sqlite3_last_insert_rowid((sqlite3 *)(intptr_t)db);
+}
+
 
 MOONBIT_FFI_EXPORT
 int32_t cm_sqlite_bind_text(int64_t st, int32_t index, moonbit_bytes_t value) {

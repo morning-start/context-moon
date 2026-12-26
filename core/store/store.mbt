@@ -143,6 +143,16 @@ pub fn Stmt::finalize(self : Stmt) -> Unit {
 }
 
 ///|
+pub fn Stmt::reset(self : Stmt) -> Unit raise StoreError {
+  self.inner.reset() catch { @sqlite.SqliteError(msg) => raise StoreError(msg) }
+}
+
+///|
+pub fn Store::last_insert_rowid(self : Store) -> Int64 {
+  self.db.last_insert_rowid()
+}
+
+///|
 pub fn Store::close(self : Store) -> Unit raise StoreError {
   self.db.close() catch { @sqlite.SqliteError(msg) => raise StoreError(msg) }
 }

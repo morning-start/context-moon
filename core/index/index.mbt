@@ -42,15 +42,6 @@ fn prepare(store : @store.Store, sql : String) -> @store.Stmt raise IndexError {
 }
 
 ///|
-fn scalar_int(store : @store.Store, sql : String) -> Int64 raise IndexError {
-  let stmt = prepare(store, sql)
-  let ok = stmt.step() catch { @store.StoreError(msg) => raise IndexError(msg) }
-  let value = if ok { stmt.column_int(0) } else { -1L }
-  stmt.finalize()
-  value
-}
-
-///|
 fn st_bind_text(stmt : @store.Stmt, index : Int32, value : String) -> Unit raise IndexError {
   stmt.bind_text(index, value) catch { @store.StoreError(msg) => raise IndexError(msg) }
 }
@@ -175,49 +166,53 @@ fn insert_all(store : @store.Store, session_id : String, worktree : String, agen
   st_bind_int(src, 9, now)
   run_stmt(src)
   src.finalize()
-  let source_id = scalar_int(store, "SELECT last_insert_rowid()")
+  let source_id = store.last_insert_rowid()
 
+  // Reuse one prepared statement per table instead of preparing per line.
+  let chunk_stmt = prepare(
+    store,
+    "INSERT INTO chunks(source_id, session_id, worktree, agent, ord, body, title) VALUES (?, ?, ?, ?, ?, ?, '')",
+  )
+  let tri_stmt = prepare(store, "INSERT INTO chunks_tri(rowid, body, title) VALUES (?, ?, '')")
+  let unit_stmt = prepare(
+    store,
+    "INSERT INTO line_units(body, source_id, session_id, ord) VALUES (?, ?, ?, ?)",
+  )
   let mut chunk_lo = 0L
   let mut chunk_hi = 0L
   let mut unit_lo = 0L
   let mut unit_hi = 0L
   let mut ord = 0
   for body in chunks {
-    let chunk = prepare(
-      store,
-      "INSERT INTO chunks(source_id, session_id, worktree, agent, ord, body, title) VALUES (?, ?, ?, ?, ?, ?, '')",
-    )
-    st_bind_int(chunk, 1, source_id)
-    st_bind_text(chunk, 2, session_id)
-    st_bind_text(chunk, 3, worktree)
-    st_bind_text(chunk, 4, agent)
-    chunk.bind_int(5, ord.to_int64()) catch { @store.StoreError(msg) => raise IndexError(msg) }
-    st_bind_text(chunk, 6, body)
-    run_stmt(chunk)
-    chunk.finalize()
-    let rowid = scalar_int(store, "SELECT last_insert_rowid()")
+    chunk_stmt.reset() catch { @store.StoreError(msg) => raise IndexError(msg) }
+    st_bind_int(chunk_stmt, 1, source_id)
+    st_bind_text(chunk_stmt, 2, session_id)
+    st_bind_text(chunk_stmt, 3, worktree)
+    st_bind_text(chunk_stmt, 4, agent)
+    chunk_stmt.bind_int(5, ord.to_int64()) catch { @store.StoreError(msg) => raise IndexError(msg) }
+    st_bind_text(chunk_stmt, 6, body)
+    run_stmt(chunk_stmt)
+    let rowid = store.last_insert_rowid()
     if ord == 0 { chunk_lo = rowid }
     chunk_hi = rowid
-    let tri = prepare(store, "INSERT INTO chunks_tri(rowid, body, title) VALUES (?, ?, '')")
-    st_bind_int(tri, 1, rowid)
-    st_bind_text(tri, 2, body)
-    run_stmt(tri)
-    tri.finalize()
-    let unit = prepare(
-      store,
-      "INSERT INTO line_units(body, source_id, session_id, ord) VALUES (?, ?, ?, ?)",
-    )
-    st_bind_text(unit, 1, body)
-    st_bind_int(unit, 2, source_id)
-    st_bind_text(unit, 3, session_id)
-    unit.bind_int(4, ord.to_int64()) catch { @store.StoreError(msg) => raise IndexError(msg) }
-    run_stmt(unit)
-    unit.finalize()
-    let unit_id = scalar_int(store, "SELECT last_insert_rowid()")
+    tri_stmt.reset() catch { @store.StoreError(msg) => raise IndexError(msg) }
+    st_bind_int(tri_stmt, 1, rowid)
+    st_bind_text(tri_stmt, 2, body)
+    run_stmt(tri_stmt)
+    unit_stmt.reset() catch { @store.StoreError(msg) => raise IndexError(msg) }
+    st_bind_text(unit_stmt, 1, body)
+    st_bind_int(unit_stmt, 2, source_id)
+    st_bind_text(unit_stmt, 3, session_id)
+    unit_stmt.bind_int(4, ord.to_int64()) catch { @store.StoreError(msg) => raise IndexError(msg) }
+    run_stmt(unit_stmt)
+    let unit_id = store.last_insert_rowid()
     if ord == 0 { unit_lo = unit_id }
     unit_hi = unit_id
     ord += 1
   }
+  chunk_stmt.finalize()
+  tri_stmt.finalize()
+  unit_stmt.finalize()
   let update = prepare(
     store,
     "UPDATE sources SET unit_lo = ?, unit_hi = ?, chunk_lo = ?, chunk_hi = ? WHERE id = ?",
