@@ -1,0 +1,10 @@
+options(
+  "native-stub": [ "shim.c" ],
+)
+
+supported_targets = "native"
+
+import {
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/encoding/hex",
+}

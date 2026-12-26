@@ -1,5 +1,5 @@
 ///|
-pub suberror StoreError {
+pub(all) suberror StoreError {
   StoreError(String)
 }
 

@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/core/project"
+
+// Values
+pub fn resolve(String) -> Project raise ProjectError
+
+pub fn sha256_hex(Bytes) -> String
+
+// Errors
+pub suberror ProjectError {
+  ProjectError(String)
+}
+
+// Types and methods
+pub struct Project {
+  root : String
+  worktree : String
+  project_key : String
+  common_dir : String
+}
+
+// Type aliases
+
+// Traits

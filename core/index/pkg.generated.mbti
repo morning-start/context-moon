@@ -1,0 +1,44 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/core/index"
+
+import {
+  "morning-start/context-moon/core/store",
+}
+
+// Values
+pub const MAX_CHUNK_BYTES : Int32 = 4096
+
+pub fn debug_chunks(String) -> Array[String]
+
+pub fn index_text(@store.Store, String, String, String, String, String) -> IndexResult raise IndexError
+
+pub fn iso8601(Int64) -> String
+
+pub fn search(@store.Store, String, String, String, String, Int32) -> Array[SearchHit] raise IndexError
+
+// Errors
+pub(all) suberror IndexError {
+  IndexError(String)
+}
+
+// Types and methods
+pub struct IndexResult {
+  source_id : Int64
+  chunk_count : Int32
+  unit_count : Int32
+  bytes_total : Int64
+}
+
+pub struct SearchHit {
+  rowid : Int64
+  source_id : Int64
+  session_id : String
+  worktree : String
+  ord : Int64
+  snippet : String
+  label : String
+}
+
+// Type aliases
+
+// Traits

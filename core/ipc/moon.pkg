@@ -1,0 +1,10 @@
+options(
+  "native-stub": [ "ipc_stub.c" ],
+)
+
+supported_targets = "native"
+
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+}

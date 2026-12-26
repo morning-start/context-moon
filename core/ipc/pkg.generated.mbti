@@ -1,0 +1,65 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/core/ipc"
+
+// Values
+pub fn accept(Listener) -> Conn raise IpcError
+
+pub fn close(Conn) -> Unit
+
+pub fn close_listener(Listener) -> Unit
+
+pub fn connect(String, timeout_ms? : Int32) -> Conn raise IpcError
+
+pub fn default_connect_timeout_ms() -> Int32
+
+pub fn disconnect(Conn) -> Unit
+
+pub fn ensure_dir(String) -> Unit raise IpcError
+
+pub fn listen(String) -> Listener raise IpcError
+
+pub fn lock_acquire(String) -> Int32
+
+pub fn lock_release() -> Unit
+
+pub fn max_line_bytes() -> Int32
+
+pub fn names(key? : String) -> Names
+
+pub fn process_id() -> Int32
+
+pub fn quote_arg(String) -> String
+
+pub fn read_line(Conn) -> String? raise IpcError
+
+pub fn spawn_detached(String, String) -> Int32 raise IpcError
+
+pub fn user_id() -> String
+
+pub fn win32_error_text(Int32) -> String
+
+pub fn write_line(Conn, String) -> Unit raise IpcError
+
+// Errors
+pub suberror IpcError {
+  IpcError(String)
+}
+
+// Types and methods
+pub struct Conn {
+  // private fields
+}
+
+pub struct Listener {
+  // private fields
+}
+
+pub struct Names {
+  key : String
+  pipe : String
+  mutex : String
+}
+
+// Type aliases
+
+// Traits

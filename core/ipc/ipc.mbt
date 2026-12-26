@@ -1,0 +1,180 @@
+// core/ipc: Windows local IPC transport for context-moon.
+//
+// Public surface (see README.md for the authoritative contract):
+//   names(key?) / user_id() / process_id()
+//   listen / accept / read_line / write_line / disconnect / close / close_listener
+//   connect(pipe_name, timeout_ms?)
+//   lock_acquire / lock_release
+//   spawn_detached / quote_arg
+//   ensure_dir
+
+///|
+#borrow(pipe_name)
+extern "c" fn cm_ipc_listen_raw(pipe_name : Bytes) -> Int64 = "cm_ipc_listen"
+
+///|
+extern "c" fn cm_ipc_accept_raw(listener : Int64) -> Int64 = "cm_ipc_accept"
+
+///|
+extern "c" fn cm_ipc_listener_close_raw(listener : Int64) -> Unit = "cm_ipc_listener_close"
+
+///|
+#borrow(pipe_name)
+extern "c" fn cm_ipc_connect_raw(
+  pipe_name : Bytes,
+  timeout_ms : Int32,
+) -> Int64 = "cm_ipc_connect"
+
+///|
+extern "c" fn cm_ipc_read_line_raw(handle : Int64) -> Bytes = "cm_ipc_read_line"
+
+///|
+#borrow(blob)
+extern "c" fn cm_ipc_blob_status_raw(blob : Bytes) -> Int32 = "cm_ipc_blob_status"
+
+///|
+#borrow(blob)
+extern "c" fn cm_ipc_blob_payload_raw(blob : Bytes) -> Bytes = "cm_ipc_blob_payload"
+
+///|
+#borrow(line)
+extern "c" fn cm_ipc_write_line_raw(handle : Int64, line : Bytes) -> Int32 = "cm_ipc_write_line"
+
+///|
+extern "c" fn cm_ipc_conn_close_raw(handle : Int64) -> Unit = "cm_ipc_conn_close"
+
+///|
+#borrow(mutex_name)
+extern "c" fn cm_ipc_lock_acquire_raw(mutex_name : Bytes) -> Int32 = "cm_ipc_lock_acquire"
+
+///|
+extern "c" fn cm_ipc_lock_release_raw() -> Unit = "cm_ipc_lock_release"
+
+///|
+extern "c" fn cm_ipc_user_id_raw() -> Bytes = "cm_ipc_user_id"
+
+///|
+#borrow(key)
+extern "c" fn cm_ipc_effective_key_raw(key : Bytes) -> Bytes = "cm_ipc_effective_key"
+
+///|
+#borrow(key)
+extern "c" fn cm_ipc_pipe_name_raw(key : Bytes) -> Bytes = "cm_ipc_pipe_name"
+
+///|
+#borrow(key)
+extern "c" fn cm_ipc_mutex_name_raw(key : Bytes) -> Bytes = "cm_ipc_mutex_name"
+
+///|
+extern "c" fn cm_ipc_error_text_raw(code : Int32) -> Bytes = "cm_ipc_error_text"
+
+///|
+extern "c" fn cm_ipc_err_line_too_long_raw() -> Int32 = "cm_ipc_err_line_too_long"
+
+///|
+extern "c" fn cm_ipc_err_embedded_newline_raw() -> Int32 = "cm_ipc_err_embedded_newline"
+
+///|
+extern "c" fn cm_ipc_process_id_raw() -> Int32 = "cm_ipc_process_id"
+
+///|
+#borrow(path)
+extern "c" fn cm_ipc_ensure_dir_raw(path : Bytes) -> Int32 = "cm_ipc_ensure_dir"
+
+///|
+#borrow(exe_path, suffix)
+extern "c" fn cm_ipc_spawn_detached_raw(
+  exe_path : Bytes,
+  suffix : Bytes,
+) -> Int32 = "cm_ipc_spawn_detached"
+
+///|
+/// Error raised by the IPC transport. Messages start with `ipc <operation>`
+/// and include the Win32 error code and its system text when available.
+pub suberror IpcError {
+  IpcError(String)
+}
+
+///|
+/// Maximum size in bytes of one line (not counting the trailing LF).
+/// `read_line` and `write_line` reject larger lines instead of truncating.
+pub fn max_line_bytes() -> Int32 {
+  16 * 1024 * 1024
+}
+
+///|
+/// Default timeout for `connect` when `timeout_ms` is omitted.
+pub fn default_connect_timeout_ms() -> Int32 {
+  5000
+}
+
+///|
+/// System message for a positive Win32 error code (empty when unavailable).
+pub fn win32_error_text(code : Int32) -> String {
+  if code <= 0 {
+    return ""
+  }
+  @utf8.decode_lossy(cm_ipc_error_text_raw(code))
+}
+
+///|
+fn win32_detail(code : Int32) -> String {
+  let text = win32_error_text(code)
+  if text == "" {
+    "win32 error " + code.to_string()
+  } else {
+    "win32 error " + code.to_string() + ": " + text
+  }
+}
+
+///|
+fn error_message(op : String, code : Int32) -> String {
+  "ipc " + op + " failed: " + win32_detail(code)
+}
+
+///|
+/// The current user's security identifier (SID) as `S-1-...`.
+/// Endpoint names and ACLs are derived from this value, never from the
+/// (possibly non-ASCII) login name.
+pub fn user_id() -> String {
+  @utf8.decode_lossy(cm_ipc_user_id_raw())
+}
+
+///|
+/// Current process id (for logs and unique test keys).
+pub fn process_id() -> Int32 {
+  cm_ipc_process_id_raw()
+}
+
+///|
+/// Endpoint names derived from the current user SID and an isolation key.
+/// `key` defaults to `CONTEXT_MOON_IPC_KEY` (empty/unset means `default`).
+/// The key is sanitized: bytes outside `[A-Za-z0-9_-]` become `_` and the
+/// result is capped at 64 chars. `Names.key` is that effective key.
+pub struct Names {
+  key : String
+  pipe : String
+  mutex : String
+}
+
+///|
+/// Derive the named-pipe and mutex names for this user.
+///
+/// - pipe:  `\\.\pipe\context-moon-<sid>-<key>`
+/// - mutex: `Local\context-moon-<sid>-<key>-singleton`
+pub fn names(key? : String) -> Names {
+  let raw = match key {
+    Some(k) => k
+    None =>
+      match @env.get_env_var("CONTEXT_MOON_IPC_KEY") {
+        Some(k) => k
+        None => "default"
+      }
+  }
+  let effective = if raw == "" { "default" } else { raw }
+  let kb = @utf8.encode(effective)
+  let name = @utf8.decode_lossy(cm_ipc_effective_key_raw(kb))
+  let pipe = @utf8.decode_lossy(cm_ipc_pipe_name_raw(kb))
+  let mutex = @utf8.decode_lossy(cm_ipc_mutex_name_raw(kb))
+  { key: name, pipe, mutex, }
+}
