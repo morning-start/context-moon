@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/daemon"
+
+// Values
+pub fn data_root() -> String
+
+pub fn handle_request(String) -> String
+
+pub let protocol_version : Int32
+
+pub let replace_trigger_bytes : Int64
+
+pub fn run() -> Int32
+
+pub let schema_version : Int32
+
+// Errors
+pub(all) suberror DaemonError {
+  DaemonError(String)
+}
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -137,21 +137,6 @@ fn parse_agent(args : Array[String]) -> String {
 }
 
 ///|
-fn mcp_result(response : Json, id : Json) -> Json {
-  let result_map = match response { Json::Object(m) => m; _ => Map::from_array([]) }
-  let text = match opt_string(result_map, "text") { Some(t) => t; None => "" }
-  let is_error = match result_map.get("isError") { Some(Json::True) => true; _ => false }
-  json_obj([
-    ("jsonrpc", Json::string("2.0")),
-    ("id", id),
-    ("result", json_obj([
-      ("content", Json::array([json_obj([("type", Json::string("text")), ("text", Json::string(text))])])),
-      ("isError", Json::boolean(is_error)),
-    ])),
-  ])
-}
-
-///|
 fn rpc_error_json(id : Json, code : Int32, message : String) -> Json {
   json_obj([
     ("jsonrpc", Json::string("2.0")),

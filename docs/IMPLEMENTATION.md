@@ -61,20 +61,29 @@ DSH 插件不在本仓库；它的代码在 `dsh-context-enhance`。
 
 ### M1 — 共享核心竖切
 
-- [ ] `core/project`：项目解析、projectKey、worktree；与上游一致。
+- [x] `core/project`：项目解析、projectKey、worktree；与上游一致。
+      — `core/project`；本仓库 projectKey=5cda1540e92d2396，与 Node `realpathSync.native` 交叉核对。
 - [ ] `core/store`：schema v12 打开/新建/版本守卫、事务、句柄池、初始化 `context-moon/run` 路径。
-- [ ] daemon：自动启动、锁、端点、协议 v1（至少 `health`、`hook.post`、`tool.call`）；
+      — schema/事务/版本守卫/run 目录已做；**句柄池未实现**（daemon 每请求 open/close）；其余见 [M1-FINDINGS.md](M1-FINDINGS.md)。
+- [x] daemon：自动启动、锁、端点、协议 v1（至少 `health`、`hook.post`、`tool.call`）；
       日志和版本握手；单实例测试。
-- [ ] CLI/MCP 兼容入口：`context-mode`/`context-moon` 双名；bare-pipe → MCP stdio；
+      — 已实现 health/hook.post/tool.call/shutdown、单实例、日志、CLI 自动拉起；`health` 报告版本但尚未强制版本拒绝。
+- [x] CLI/MCP 兼容入口：`context-mode`/`context-moon` 双名；bare-pipe → MCP stdio；
       `server|mcp --agent`、`hook --agent`、旧 `hook <platform> <event>`、`--version`、`help`；
       MCP 握手/`tools/list` 与薄 stdio 桥；上游风格参数的 fixture。
-- [ ] `hook.post`：阈值判断 → 完整分块入库（先提交）→ 返回替换或 allow；自身工具不递归。
-- [ ] 工具：`ctx_index`、`ctx_search`、`ctx_resume(seq)`；索引/检索在共享表上工作，并保持 FTS 一致性。
-- [ ] fail-open：daemon 不可用/超时/DB 写入失败时 post-hook 不改原结果；工具返回清晰错误。
-- [ ] 测试：大输出替换后能搜索/取回；写入的数据能被上游兼容 reader 读；项目目录/ schema 基线正确。
+      — 双名/bare-pipe/`server|mcp --agent`/`hook --agent`/MCP 握手/工具桥已过 gate；旧 `hook <platform> <event>` 只接受参数、事件取自 stdin，未做逐事件映射。
+- [x] `hook.post`：阈值判断 → 完整分块入库（先提交）→ 返回替换或 allow；自身工具不递归。
+- [x] 工具：`ctx_index`、`ctx_search`、`ctx_resume(seq)`；索引/检索在共享表上工作，并保持 FTS 一致性。
+      — `ctx_resume` 无 seq 仅为 M1 的最近事件摘要，不是 M2 状态块。
+- [x] fail-open：daemon 不可用/超时/DB 写入失败时 post-hook 不改原结果；工具返回清晰错误。
+      — 注入 daemon 不可用与项目库打不开两种路径；工具错误由 `spike/tools_probe` 覆盖。
+- [x] 测试：大输出替换后能搜索/取回；写入的数据能被上游兼容 reader 读；项目目录/ schema 基线正确。
+      — `tests/m1-gate.ps1` + `verify_m1_db.mjs` / `verify_index_probe.mjs`；`moon test` 30/30。
 
 验收：至少一个真实宿主的 hook payload（可用录制 fixture）走通；
 daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
+
+> M1 状态（2026-12-26）：**核心竖切已跑通**（`tests/m1-gate.ps1` → `M1_GATE_OK`）。未完成项：core/store 句柄池、daemon 并发 in-flight、空闲退出、强制版本握手、真实宿主 payload 复核、上游 2.2.25 fixture；详见 [M1-FINDINGS.md](M1-FINDINGS.md)。
 
 ### M2 — 会话连续性、策略与管理
 

@@ -8,21 +8,21 @@ pub const MAX_CHUNK_BYTES : Int32 = 4096
 
 ///|
 pub struct IndexResult {
-  pub source_id : Int64
-  pub chunk_count : Int32
-  pub unit_count : Int32
-  pub bytes_total : Int64
+  source_id : Int64
+  chunk_count : Int32
+  unit_count : Int32
+  bytes_total : Int64
 }
 
 ///|
 pub struct SearchHit {
-  pub rowid : Int64
-  pub source_id : Int64
-  pub session_id : String
-  pub worktree : String
-  pub ord : Int64
-  pub snippet : String
-  pub label : String
+  rowid : Int64
+  source_id : Int64
+  session_id : String
+  worktree : String
+  ord : Int64
+  snippet : String
+  label : String
 }
 
 ///|

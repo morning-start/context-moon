@@ -89,3 +89,16 @@
 - Did: 新增 `tests/fixtures/{hook-posttooluse.json,mcp-m1-input.jsonl,mcp-m1-restart.jsonl,verify_m1_db.mjs}` 与 `tests/m1-gate.ps1`；运行 gate 与全量测试。
 - Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File tests\m1-gate.ps1` → 全部 PASS，末行 `M1_GATE_OK`（exit 0）；`moon test --target native` → 30/30。
 - Outcome: done
+
+## 11. 固化 M1 结论并更新文档
+- Saw: M1 的 7 个实现项均有实测证据；需要把结论、限制、未验证项写入新文档，并把 IMPLEMENTATION 的 M1 清单按真实状态勾选（不能把句柄池等未做项勾成完成）。
+- Decided: 新增 `docs/M1-FINDINGS.md`；IMPLEMENTATION 的 `core/store` 条因“句柄池未实现”保留未勾选，其余按实现勾选并写限制；README 文档地图加入 M1-FINDINGS。
+- Did: 新增 `docs/M1-FINDINGS.md`；更新 `docs/IMPLEMENTATION.md` 的 M1 条与状态行；更新 `docs/README.md`；清理 `core/index` 结构体字段冗余 `pub` 与 CLI 未使用的 `mcp_result`；重跑全量 check/test、M1 gate 与双名 gate。
+- Evidence: `moon check --target native` exit 0（0 errors，1 warning）；`moon test --target native` → `Total tests: 30, passed: 30, failed: 0.`；`tests/m1-gate.ps1` → `M1_GATE_OK`（exit 0）；`cmd/context-moon/gate.ps1` → `GATE_OK dual-name ...`（exit 0，sha256=24F3EFE2...）；无残留 daemon 进程。
+- Outcome: done
+
+## Close
+- Gate: `moon check --target native` exit 0；`moon test --target native` → 30/30；`tests/m1-gate.ps1` → `M1_GATE_OK`；`cmd/context-moon/gate.ps1` → `GATE_OK`；`spike/tools_probe` → `TOOLS_OK`；`spike/index_probe` + `verify_index_probe.mjs` → `INDEX_OK` / `INDEX_READER_OK`；`spike/ipc_core_probe/gate.ps1` → `GATE_OK`。
+- Criteria: (1) core/project：本仓库 projectKey=5cda1540e92d2396、worktree=E:\Workplace\AI\context-moon，非 git/junction/worktree/不存在路径与 Node 对比 0 差异，14 个单测 ✓；(2) core/index：事务写入 sources/chunks/chunks_tri/line_units、FTS/snippet、spans、integrity、node:sqlite 读回 ✓；(3) daemon：单实例、health(protocol1/schema12)、hook.post 先入库再 replace、tool.call 三工具、shutdown、重启后持久化（MCP 自动拉起）✓；(4) 双名 gate GATE_OK；MCP 握手/tools.list/3 工具/tools.call；hook --agent claude-code fixture 返回替换且完整入库 ✓；(5) fail-open：daemon 不可用、项目库打不开两种注入均 exit 0 且原结果不变；工具错误路径在 tools_probe 覆盖 ✓；(6) check/test 绿、M1-FINDINGS/IMPLEMENTATION/README 更新并提交 ✓。
+- Dead ends: `core/index` 自写 helper 与 `@store.Stmt` 方法同名（`bind_text`/`bind_int`）导致 `stmt.bind_text(...)` 递归挂死，重命名/改回方法调用解决；全局重命名 `method` → `meth` 曾把 MCP 的 `opt_string(map, "method")` 改成 "meth" 导致 method not found，已修；提交 `6b285c5` 在子代理未完成时用 `git add -A` 带入半成品 `core/project/shim.c`，已在 74fe857 修复（教训：子代理在跑时不 git add -A）；`moon run` 不能边运行服务端边重链同一 exe（用构建产物）；`conn` 的 HANDLE 与 `cm_conn*` 类型不一致曾导致崩溃（子代理已修）；PowerShell Start-Process 退出码需先缓存 Handle。
+- Unverified: core/store 句柄池（daemon 每请求 open/close）；daemon 并发 in-flight（一次一个 Conn，客户端可排队）；daemon 空闲退出/强制版本握手；事务中途写失败的注入；上游 context-mode@2.2.25 fixture 仍未重生成；hook 仅 Claude PostToolUse stdout 形状且 fixture 为手工构造（非真实会话录制）；MCP 会话身份来自进程环境（非宿主可信上下文）；旧 `hook <platform> <event>` 无逐事件映射；DSH/Claude/Codex/Pi 真实宿主接入（M3）；Unix socket/跨用户 ACL/压力长跑未测。

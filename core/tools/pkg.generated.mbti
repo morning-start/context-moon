@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/core/tools"
+
+import {
+  "morning-start/context-moon/core/store",
+}
+
+// Values
+pub fn call(@store.Store, String, String, String, String, Json) -> ToolOutcome raise ToolError
+
+pub fn list_tools() -> Array[Json]
+
+// Errors
+pub(all) suberror ToolError {
+  ToolError(String)
+}
+
+// Types and methods
+pub struct ToolOutcome {
+  text : String
+  is_error : Bool
+}
+
+// Type aliases
+
+// Traits
