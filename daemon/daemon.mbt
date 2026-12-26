@@ -162,19 +162,23 @@ fn preview(text : String, max_bytes : Int32) -> String {
 }
 
 ///|
-fn insert_cmd_event(store : @store.Store, session_id : String, worktree : String, agent : String, tool : String, body : String, bytes : Int64, returned_bytes : Int64) -> Unit raise DaemonError {
+fn insert_cmd_event(store : @store.Store, session_id : String, worktree : String, agent : String, tool : String, body : String, bytes : Int64, returned_bytes : Int64, is_error : Bool) -> Unit raise DaemonError {
   let now = @env.now().reinterpret_as_int64()
-  let stmt = store.prepare("INSERT INTO events(session_id, worktree, agent, kind, tool, ok, bytes, body, turn, sandbox_bytes, returned_bytes, created_at, accessed_at) VALUES (?, ?, ?, 'cmd', ?, 1, ?, ?, 0, ?, ?, ?, ?)") catch { @store.StoreError(m) => raise DaemonError(m) }
+  let kind = if is_error { "toolerr" } else { "cmd" }
+  let ok : Int64 = if is_error { 0L } else { 1L }
+  let stmt = store.prepare("INSERT INTO events(session_id, worktree, agent, kind, tool, ok, bytes, body, turn, sandbox_bytes, returned_bytes, created_at, accessed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)") catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.bind_text(1, session_id) catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.bind_text(2, worktree) catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.bind_text(3, agent) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_text(4, tool) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_int(5, bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_text(6, body) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(4, kind) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(5, tool) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(6, ok) catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.bind_int(7, bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_int(8, returned_bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_int(9, now) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_int(10, now) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(8, body) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(9, bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(10, returned_bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(11, now) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(12, now) catch { @store.StoreError(m) => raise DaemonError(m) }
   let _ = stmt.step() catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.finalize()
 }
@@ -187,10 +191,18 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
   let is_error = match map.get("isError") { Some(Json::True) => true; _ => false }
   let call_id = match opt_string(map, "callId") { Some(s) if s != "" => s; _ => @env.now().to_string() }
   let bytes = bytes_of(text)
-  if bytes <= replace_trigger_bytes {
+  if bytes <= replace_trigger_bytes && !is_error {
     return json_obj([("decision", Json::string("allow"))]).stringify()
   }
   let (project, store) = open_project(project_root)
+  if bytes <= replace_trigger_bytes {
+    try {
+      insert_cmd_event(store, session_id, project.worktree, host, tool, text, bytes, bytes, true)
+    } catch {
+      DaemonError(m) => log_line("hook.post event insert failed: " + m)
+    }
+    return json_obj([("decision", Json::string("allow"))]).stringify()
+  }
   let label = "context-moon:post:" + tool + ":" + call_id + (if is_error { ":error" } else { "" })
   let indexed = try {
     let _ = @index.index_text(store, session_id, project.worktree, host, label, text)
@@ -205,9 +217,9 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
   if is_error {
     pointer += "\nFirst " + preview(text, 300).length().to_string() + " characters:\n" + preview(text, 300)
   }
-  let returned = bytes_of(pointer)
+  let returned = if is_error { bytes } else { bytes_of(pointer) }
   try {
-    insert_cmd_event(store, session_id, project.worktree, host, tool, text, bytes, returned)
+    insert_cmd_event(store, session_id, project.worktree, host, tool, text, bytes, returned, is_error)
   } catch {
     DaemonError(m) => {
       log_line("hook.post event insert failed: " + m)

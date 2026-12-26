@@ -1,0 +1,44 @@
+# 官方测试对照（context-mode@2.2.25）
+
+> 目的：回答“整体功能是否验证”，并记录从上游官方测试中复刻/发现的差异。上游实现是 Elastic-2.0；本仓库只借鉴测试用例的行为/字段约定，不复制其代码或测试文本。
+
+## 1. 已检查的官方测试
+
+上游 `mksglu/context-mode` 2.2.25 的测试规模远大于本仓库当前 gate：
+
+| 官方测试文件（示例） | 测试数 | 覆盖 |
+|---|---:|---|
+| `prd10-hooks-runtime.test.mjs` | 224 | hook 事件、替换、失败、提示一次、toolerr、dispatch/编码 |
+| `0008-enforcement.test.mjs` | 187 | shell 命令解析、输出上限、危险命令/输出策略 |
+| `0019-host-config.test.mjs` | 103 | 宿主配置合并、BOM/CRLF、原子写、JSONC/TOML |
+| `0020-adapters.test.mjs` | 216 | 11 个宿主的 decode/encode/eventMap/工具前缀 |
+| `0020-gates-pi-copilot-claude.test.mjs` | 57 | Pi/Claude 安装闸门与插件校验 |
+| `0020-hooks-all.test.mjs` | 32 | 各宿主 hooks 写入/信任/doctor |
+| `0020-plugins.test.mjs`、`prd8-index-search.test.mjs` 等 | — | 插件打包、检索质量、生命周期、并发、doctor/upgrade、sandbox |
+
+本仓库现有 gate 仅覆盖 M1/M2 核心、Claude/Codex/Pi/DSH 的 hook 形状与 DSH 沙盒主链路，不能称为“整体功能已验证”。
+
+## 2. 已从官方行为复刻并修正
+
+| 官方行为（2.2.25） | 本仓库处理 |
+|---|---|
+| Codex 0.156.1 使用 Claude hook 形状；Codex 无 replace 能力 | 已改 CLI `--agent codex` 输出 `hookSpecificOutput`；`PostToolUse` 只索引不替换（`tests/m3-hooks.ps1`） |
+| `PostToolUseFailure` 写 `toolerr` 行（`ok=0`），小错误也要记录 | 已改 daemon：小错误写 `toolerr` 行；大错误索引但返回字节按未替换计入；`verify_m3_hooks.mjs` 校验 |
+| `SessionStart` 的 resume hint 每 session 只出现一次 | 已改 `session.start` 用 meta 标记只发一次；gate 复跑校验 |
+| 未知/未实现 agent id 必须 fail-open | 已改 `hook --agent <unknown>` 直接无输出；gate 校验 |
+| 无关工具/小输出不输出 patch；失败事件不替换 | 现有 gate 与实现已覆盖（Codex/Claude/Pi/DSH） |
+
+## 3. 尚未复刻/尚未修复的差异
+
+- 官方 `events` 行还带 `key`/`path`、`edit` 行、`cost`/`decision` 行；本仓库 hook 写入目前没有完整填充/实现。
+- 官方大输出会返回 BM25 选中的整块片段（`REPLACE_RETURN_BYTES` 等），本仓库仍返回单个指针；这是 M3/M4 的语义差异。
+- 官方覆盖 11 个宿主、setup/doctor/upgrade、BOM/CRLF/原子写、执行工具沙盒、更多检索边界；本仓库只实现四个宿主入口中的部分能力，且 `ctx_execute`/`ctx_batch`/`ctx_upgrade` 尚未实现。
+- 官方测试是白盒 TypeScript 测试，无法直接在本仓库运行；需要继续用黑盒 CLI/DSH/MCP fixture 复刻行为。
+
+## 4. 建议的复刻批次
+
+1. **Host payload replay**：用官方 Claude 2.1.283 / Codex 0.156.1 的字段形状做 replay，覆盖 allow/deny/replace/failure/hint-once/unknown-agent。
+2. **Journal 语义**：toolerr 的 `key`/`path`、小失败行、edit 行、大失败 returned_bytes；与 `ctx_resume` 联动。
+3. **工具面完整性**：经 MCP/DSH 沙盒逐一验 `ctx_index/search/resume/stats/purge/doctor` 的 scope、会话隔离和失败路径。
+4. **宿主配置/安装**：manifest、timeout、matcher、BOM/CRLF、插件启用/禁用；必要时再复刻 setup/doctor。
+5. **未实现功能先不“验证”**：`ctx_execute`/`ctx_batch`/`ctx_upgrade`、DSH 会话生命周期等，等实现后再从官方测试取行为。

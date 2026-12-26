@@ -8,7 +8,8 @@ check(one("SELECT count(*) c FROM sources WHERE session_id='hook-session' AND la
 check(one("SELECT count(*) c FROM events WHERE session_id='hook-session' AND kind='cmd'").c >= 1, 'claude_posttooluse_event');
 const fail = one("SELECT * FROM sources WHERE session_id='failure-session'");
 check(!!fail && String(fail.label).endsWith(':error') && fail.bytes_total > 4096, 'claude_failure_indexed');
-check(one("SELECT count(*) c FROM events WHERE session_id='failure-session' AND kind='cmd'").c === 1, 'claude_failure_event');
+check(one("SELECT count(*) c FROM events WHERE session_id='failure-session' AND kind='toolerr' AND ok = 0").c === 1, 'claude_failure_event');
+check(one("SELECT count(*) c FROM events WHERE session_id='failure-small-session' AND kind='toolerr' AND ok = 0").c === 1, 'claude_small_failure_event');
 check(one("SELECT count(*) c FROM sources WHERE session_id='codex-session' AND label LIKE 'context-moon:post:Bash:%'").c === 1, 'codex_posttooluse_indexed');
 check(one("SELECT count(*) c FROM chunks WHERE chunks MATCH 'codexbigtoken'").c > 0, 'codex_posttooluse_fts');
 check(one("SELECT count(*) c FROM events WHERE session_id='codex-session' AND kind='cmd'").c === 1, 'codex_posttooluse_event');

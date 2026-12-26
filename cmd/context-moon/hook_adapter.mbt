@@ -98,7 +98,7 @@ fn value_has_stdout(value : Json?) -> Bool {
 
 ///|
 fn write_context_output(host : String, event_name : String, text : String) -> Unit {
-  if host == "codex" || host == "pi" || host == "dsh" {
+  if host == "pi" || host == "dsh" {
     write_stdout(json_obj([("additionalContext", Json::string(text))]).stringify())
   } else {
     write_stdout(json_obj([
@@ -112,7 +112,7 @@ fn write_context_output(host : String, event_name : String, text : String) -> Un
 
 ///|
 fn write_pretool_deny(host : String, reason : String) -> Unit {
-  if host == "codex" || host == "pi" || host == "dsh" {
+  if host == "pi" || host == "dsh" {
     write_stdout(json_obj([
       ("permissionDecision", Json::string("deny")),
       ("permissionDecisionReason", Json::string(reason)),
@@ -130,17 +130,13 @@ fn write_pretool_deny(host : String, reason : String) -> Unit {
 
 ///|
 fn write_post_replace(host : String, event_name : String, tool_response : Json?, pointer : String) -> Unit {
-  if host == "pi" || host == "dsh" {
+  if host == "codex" {
+    // Upstream Codex hooks declare no replace capability: index the result, return no patch.
+    return
+  } else if host == "pi" || host == "dsh" {
     write_stdout(json_obj([
       ("replace", Json::boolean(true)),
       ("text", Json::string(pointer)),
-    ]).stringify())
-  } else if host == "codex" {
-    write_stdout(json_obj([
-      ("modifiedResult", json_obj([
-        ("resultType", Json::string("success")),
-        ("textResultForLlm", Json::string(pointer)),
-      ])),
     ]).stringify())
   } else {
     if value_has_stdout(tool_response) {
@@ -179,6 +175,7 @@ fn write_post_replace(host : String, event_name : String, tool_response : Json?,
 ///|
 fn run_hook(args : Array[String]) -> Int32 {
   let host = parse_agent(args)
+  if host != "claude-code" && host != "codex" && host != "pi" && host != "dsh" { return 0 }
   let line = match read_stdin_line() { Some(l) => l; None => return 0 }
   if line == "" { return 0 }
   let parsed = @json.parse(line) catch { _ => return 0 }

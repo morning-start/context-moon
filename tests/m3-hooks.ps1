@@ -29,6 +29,10 @@ $env:CONTEXT_MOON_IDLE_MS = '1800000'
 Write-Output '=== Claude Code hooks ==='
 $cs = ((Get-Content -Raw 'tests\fixtures\claude-session-start.json') | & $exe hook --agent claude-code 2>$null | Out-String)
 Check ($cs -match 'hookSpecificOutput' -and $cs -match 'SessionStart' -and $cs -match 'ctx_resume') 'Claude SessionStart context'
+$cs2 = ((Get-Content -Raw 'tests\fixtures\claude-session-start.json') | & $exe hook --agent claude-code 2>$null | Out-String)
+Check ($LASTEXITCODE -eq 0 -and $cs2.Trim().Length -eq 0) 'Claude SessionStart resume hint only once per session'
+$unknown = ((Get-Content -Raw 'tests\fixtures\hook-pretooluse-big.json') | & $exe hook --agent unknown-agent 2>$null | Out-String)
+Check ($LASTEXITCODE -eq 0 -and $unknown.Trim().Length -eq 0) 'unknown agent id fails open'
 $cup = ((Get-Content -Raw 'tests\fixtures\claude-user-prompt.json') | & $exe hook --agent claude-code 2>$null | Out-String)
 Check ($LASTEXITCODE -eq 0 -and $cup.Trim().Length -eq 0) 'Claude UserPromptSubmit records silently'
 $cpre = ((Get-Content -Raw 'tests\fixtures\hook-pretooluse-big.json') | & $exe hook --agent claude-code 2>$null | Out-String)
@@ -37,16 +41,18 @@ $cpost = ((Get-Content -Raw 'tests\fixtures\hook-posttooluse.json') | & $exe hoo
 Check ($cpost -match 'hookSpecificOutput' -and $cpost -match 'updatedToolOutput' -and $cpost -match 'indexed as') 'Claude PostToolUse replace shape'
 $cfail = ((Get-Content -Raw 'tests\fixtures\claude-posttoolusefailure.json') | & $exe hook --agent claude-code 2>$null | Out-String)
 Check ($LASTEXITCODE -eq 0 -and $cfail.Trim().Length -eq 0) 'Claude PostToolUseFailure indexes silently'
+$cfailsmall = ((Get-Content -Raw 'tests\fixtures\claude-posttoolusefailure-small.json') | & $exe hook --agent claude-code 2>$null | Out-String)
+Check ($LASTEXITCODE -eq 0 -and $cfailsmall.Trim().Length -eq 0) 'Claude small PostToolUseFailure stays silent'
 
 Write-Output '=== Codex hooks ==='
 $xs = ((Get-Content -Raw 'tests\fixtures\codex-session-start.json') | & $exe hook --agent codex 2>$null | Out-String)
-Check ($xs -match 'additionalContext' -and $xs -notmatch 'hookSpecificOutput') 'Codex SessionStart top-level context'
+Check ($xs -match 'hookSpecificOutput' -and $xs -match 'SessionStart' -and $xs -match 'additionalContext') 'Codex SessionStart Claude-shape context'
 $xup = ((Get-Content -Raw 'tests\fixtures\codex-user-prompt.json') | & $exe hook --agent codex 2>$null | Out-String)
 Check ($LASTEXITCODE -eq 0 -and $xup.Trim().Length -eq 0) 'Codex UserPromptSubmit records silently'
 $xpre = ((Get-Content -Raw 'tests\fixtures\codex-pretooluse-big.json') | & $exe hook --agent codex 2>$null | Out-String)
-Check ($xpre -match 'permissionDecision' -and $xpre -match 'deny' -and $xpre -notmatch 'hookSpecificOutput') 'Codex PreToolUse deny shape'
+Check ($xpre -match 'hookSpecificOutput' -and $xpre -match 'permissionDecision' -and $xpre -match 'deny') 'Codex PreToolUse Claude-shape deny'
 $xpost = ((Get-Content -Raw 'tests\fixtures\codex-posttooluse.json') | & $exe hook --agent codex 2>$null | Out-String)
-Check ($xpost -match 'modifiedResult' -and $xpost -match '"resultType":"success"' -and $xpost -match 'textResultForLlm') 'Codex PostToolUse modifiedResult shape'
+Check ($LASTEXITCODE -eq 0 -and $xpost.Trim().Length -eq 0) 'Codex PostToolUse indexes without a replace patch'
 
 Write-Output '=== DB checks ==='
 $db = (Get-ChildItem (Join-Path $data 'projects') -Recurse -Filter context.db | Select-Object -First 1).FullName

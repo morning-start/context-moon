@@ -27,6 +27,7 @@
 | 11 | [M2-FINDINGS.md](M2-FINDINGS.md) | M2 第一段：session/状态块、hook.pre、stats/purge/doctor、限制与未验证项 |
 | 12 | [M2-COMPLETION.md](M2-COMPLETION.md) | M2 完成：idle 退出、LRU 句柄池、owner 标记、版本拒绝、并发压力验收 |
 | 13 | [M3-HOOKS.md](M3-HOOKS.md) | M3 第一段：Claude Code/Codex/Pi/DSH 伴生插件 hooks 与事件适配、限制与下一步 |
+| 14 | [OFFICIAL-TESTS.md](OFFICIAL-TESTS.md) | 官方 2.2.25 测试对照：已复刻行为、已修复差异与尚未覆盖项 |
 
 只想快速找回约定时，先看本页「已定结论」和 [CONTRACTS.md](CONTRACTS.md)。
 

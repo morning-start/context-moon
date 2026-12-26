@@ -21,12 +21,13 @@
 ## 2. 事件与响应映射
 
 - `SessionStart` → RPC `session.start`（`source=compact/compaction` 时用 `session.state`）；输出上下文：
-  Claude `hookSpecificOutput.hookEventName=SessionStart` + `additionalContext`；Codex 顶层 `additionalContext`。
+  Claude 与 Codex（2.2.25 基线）均用 `hookSpecificOutput.hookEventName=SessionStart` + `additionalContext`；Pi/DSH 桥用顶层 `additionalContext`。
 - `UserPromptSubmit` → RPC `session.prompt`；记录 prompt 事件，无输出。
 - `PreToolUse` → RPC `hook.pre`；仅 read 类无范围整读 >16KB 拒绝：
-  Claude `hookSpecificOutput.permissionDecision=deny`；Codex 顶层 `permissionDecision`/`permissionDecisionReason`。
-- `PostToolUse` → RPC `hook.post`；指针替换：Claude stdout 形状用 `hookSpecificOutput.updatedToolOutput`，字符串/数组用 `updatedToolOutput` 字符串；Codex 用 `modifiedResult: {resultType:"success", textResultForLlm: pointer}`。
-- `PostToolUseFailure`（Claude 配置）→ RPC `hook.post(isError=true)`；入库但不输出替换。
+  Claude 与 Codex 用 `hookSpecificOutput.permissionDecision=deny`；Pi/DSH 桥用顶层 `permissionDecision`/`permissionDecisionReason`。
+- `PostToolUse` → RPC `hook.post`；Claude 用 `hookSpecificOutput.updatedToolOutput`（stdout 形状或字符串）；Codex 2.2.25 不声明 replace 能力，只索引、不输出替换；Pi/DSH 桥用 `{replace:true,text}`。
+- `PostToolUseFailure`（Claude 配置）→ RPC `hook.post(isError=true)`；写 `toolerr` 行（`ok=0`），不输出替换；小错误也记录，不要求超过替换阈值。
+- `SessionStart` 的 `resume-hint` 每个 session 只输出一次；未知/未实现的 `--agent` 直接 fail-open（无输出）。
 - `SessionEnd`（Pi `session_shutdown`）→ RPC `session.end`；无输出。
 - Pi 扩展把 Pi 事件转成同一套 canonical payload，走 `context-moon hook --agent pi`；Pi 的 `PreToolUse`/`PostToolUse` 桥输出为顶层 `permissionDecision` 与 `{replace:true,text}`，由扩展翻译成 Pi 的 `{block,reason}` / `{content:[{type:"text",text}]}`。
 - Pi `ctx_*` 工具：`context-moon tools --agent pi` 输出 MCP 工具 schema（`name`/`description`/`inputSchema`），扩展 `registerTool`；执行时 `context-moon tool --agent pi --name ... --session ... --cwd ...` → RPC `tool.call`。`ctx_*` 工具调用不进入 post hook，避免索引自身输出。

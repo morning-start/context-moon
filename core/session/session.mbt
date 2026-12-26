@@ -39,8 +39,14 @@ fn exec(store : @store.Store, sql : String) -> Unit raise SessionError {
 ///|
 /// Register a session hint in shared meta (same key shape as upstream's hint).
 pub fn start(store : @store.Store, session_id : String) -> String raise SessionError {
+  let key = "hint:" + session_id + ":resume-hint"
+  let seen = prepare(store, "SELECT value FROM meta WHERE key = ?")
+  bind_text(seen, 1, key)
+  let already = step(seen)
+  seen.finalize()
+  if already { return "" }
   let stmt = prepare(store, "INSERT INTO meta(key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value='1'")
-  bind_text(stmt, 1, "hint:" + session_id + ":resume-hint")
+  bind_text(stmt, 1, key)
   let _ = step(stmt)
   stmt.finalize()
   "This session may have run before. Call ctx_resume for a summary of what happened."
