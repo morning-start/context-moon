@@ -29,3 +29,21 @@ MOONBIT_FFI_EXPORT void cm_daemon_append(moonbit_bytes_t path, moonbit_bytes_t t
   fputc('\n', f);
   fclose(f);
 }
+MOONBIT_FFI_EXPORT int64_t cm_daemon_file_size(moonbit_bytes_t path) {
+  int32_t plen = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)plen + 1);
+  if (p == NULL) return -1;
+  if (plen > 0) memcpy(p, path, (size_t)plen);
+  p[plen] = '\0';
+  wchar_t *wp = utf8_to_wide_d(p);
+  free(p);
+  if (wp == NULL) return -1;
+  WIN32_FILE_ATTRIBUTE_DATA data;
+  int64_t result = -1;
+  if (GetFileAttributesExW(wp, GetFileExInfoStandard, &data) &&
+      (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+    result = ((int64_t)data.nFileSizeHigh << 32) | (int64_t)data.nFileSizeLow;
+  }
+  free(wp);
+  return result;
+}

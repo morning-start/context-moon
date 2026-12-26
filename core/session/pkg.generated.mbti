@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/core/session"
+
+import {
+  "morning-start/context-moon/core/store",
+}
+
+// Values
+pub fn prompt(@store.Store, String, String, String, String) -> Unit raise SessionError
+
+pub fn start(@store.Store, String) -> String raise SessionError
+
+pub fn state_block(@store.Store, String) -> String raise SessionError
+
+pub let state_budget : Int32
+
+// Errors
+pub(all) suberror SessionError {
+  SessionError(String)
+}
+
+// Types and methods
+
+// Type aliases
+
+// Traits

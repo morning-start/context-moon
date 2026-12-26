@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/core/admin"
+
+import {
+  "morning-start/context-moon/core/store",
+}
+
+// Values
+pub fn doctor(@store.Store) -> String raise AdminError
+
+pub fn purge(@store.Store, String?, String?, Bool) -> String raise AdminError
+
+pub fn stats(@store.Store, String) -> String raise AdminError
+
+// Errors
+pub(all) suberror AdminError {
+  AdminError(String)
+}
+
+// Types and methods
+
+// Type aliases
+
+// Traits

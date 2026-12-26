@@ -3,6 +3,9 @@ extern "c" fn cm_cli_read_line_raw() -> Bytes = "cm_cli_read_line"
 ///|
 extern "c" fn cm_cli_stdin_is_tty_raw() -> Int32 = "cm_cli_stdin_is_tty"
 ///|
+#borrow(path)
+extern "c" fn cm_cli_file_exists_raw(path : Bytes) -> Int32 = "cm_cli_file_exists"
+///|
 #borrow(data)
 extern "c" fn cm_cli_write_stdout_raw(data : Bytes) = "cm_cli_write_stdout"
 
@@ -239,12 +242,45 @@ fn run_hook(args : Array[String]) -> Int32 {
   let parsed = @json.parse(line) catch { _ => return 0 }
   let map = match parsed { Json::Object(m) => m; _ => return 0 }
   let event = match opt_string(map, "hook_event_name") { Some(e) => e; None => "" }
-  if event != "PostToolUse" { return 0 }
   let session_id = match opt_string(map, "session_id") { Some(s) if s != "" => s; _ => mcp_session() }
   let cwd = match opt_string(map, "cwd") { Some(s) if s != "" => s; _ => current_dir() }
   let tool = match opt_string(map, "tool_name") { Some(s) => s; None => "tool" }
   let call_id = match opt_string(map, "tool_use_id") { Some(s) => s; None => "" }
   let tool_response = map.get("tool_response")
+  if event == "PreToolUse" {
+    let input_map = match map.get("tool_input") { Some(Json::Object(m)) => m; _ => Map::from_array([]) }
+    let path = match opt_string(input_map, "file_path") { Some(p) => p; None => match opt_string(input_map, "path") { Some(p) => p; None => "" } }
+    let has_range = input_map.contains("offset") || input_map.contains("limit")
+    let payload = json_obj([
+      ("tool", Json::string(tool)),
+      ("path", Json::string(path)),
+      ("hasRange", Json::boolean(has_range)),
+    ])
+    let prepared : Json? = try {
+      Some(rpc_call(args, "hook.pre", host, session_id, cwd, cwd, payload))
+    } catch {
+      RpcError(_) => None
+    }
+    match prepared {
+      Some(Json::Object(rm)) => {
+        let decision = match opt_string(rm, "decision") { Some(d) => d; None => "allow" }
+        if decision == "deny" {
+          let reason = match opt_string(rm, "reason") { Some(r) => r; None => "context-mode: whole-file read denied; use a ranged read (offset/limit)." }
+          let response = json_obj([
+            ("hookSpecificOutput", json_obj([
+              ("hookEventName", Json::string("PreToolUse")),
+              ("permissionDecision", Json::string("deny")),
+              ("permissionDecisionReason", Json::string(reason)),
+            ])),
+          ])
+          write_stdout(response.stringify())
+        }
+      }
+      _ => ()
+    }
+    return 0
+  }
+  if event != "PostToolUse" { return 0 }
   let (text, is_error) = response_text(tool_response)
   if text == "" { return 0 }
   let payload = json_obj([
@@ -294,12 +330,42 @@ fn run_hook(args : Array[String]) -> Int32 {
 }
 
 ///|
+fn run_doctor(args : Array[String]) -> Int32 {
+  let cwd = if args.length() >= 4 && args[2] == "--cwd" {
+    args[3]
+  } else if args.length() == 2 {
+    current_dir()
+  } else {
+    println("usage: context-moon doctor [--cwd <dir>]");
+    return 2
+  }
+  let project = @project.resolve(cwd) catch { @project.ProjectError(m) => { println("doctor: cannot resolve project: " + m); return 1 } }
+  let db_path = @daemon.data_root() + "/projects/" + project.project_key + "/context.db"
+  if cm_cli_file_exists_raw(@utf8.encode(db_path)) == 0 {
+    println("doctor: database not found: " + db_path)
+    return 1
+  }
+  let store = @store.Store::open_readonly(db_path) catch { @store.StoreError(m) => { println("doctor: " + m); return 1 } }
+  let report = @admin.doctor(store) catch {
+    @admin.AdminError(m) => {
+      store.close() catch { @store.StoreError(_) => () }
+      println("doctor: " + m)
+      return 1
+    }
+  }
+  store.close() catch { @store.StoreError(m) => { println("doctor: " + m); return 1 } }
+  println(report)
+  if report.contains("result = OK") { 0 } else { 1 }
+}
+
+///|
 pub fn run_extra(args : Array[String]) -> Int32 {
   if args.length() <= 1 { return -1 }
   match args[1] {
     "daemon" => @daemon.run()
     "server" | "mcp" => run_mcp(args)
     "hook" => run_hook(args)
+    "doctor" => run_doctor(args)
     _ => -1
   }
 }

@@ -7,6 +7,8 @@ options(
 import {
   "morning-start/context-moon/core/store" @store,
   "morning-start/context-moon/core/index" @index,
+  "morning-start/context-moon/core/session" @session,
+  "morning-start/context-moon/core/admin" @admin,
   "moonbitlang/core/env" @env,
   "moonbitlang/core/encoding/utf8" @utf8,
 }

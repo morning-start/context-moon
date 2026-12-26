@@ -1,6 +1,9 @@
 ///|
 #borrow(path, text)
 extern "c" fn cm_daemon_append_raw(path : Bytes, text : Bytes) = "cm_daemon_append"
+///|
+#borrow(path)
+extern "c" fn cm_daemon_file_size_raw(path : Bytes) -> Int64 = "cm_daemon_file_size"
 
 ///|
 pub(all) suberror DaemonError {
@@ -163,6 +166,53 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
 }
 
 ///|
+const READ_DENY_BYTES : Int64 = 16384
+
+///|
+fn handle_hook_pre(payload : Json, cwd : String) -> String raise DaemonError {
+  let map = match payload { Json::Object(m) => m; _ => raise DaemonError("payload must be an object") }
+  let tool = match opt_string(map, "tool") { Some(s) => s; None => "" }
+  let lower = tool.to_lower()
+  if lower != "read" && lower != "read_file" {
+    return json_obj([("decision", Json::string("allow"))]).stringify()
+  }
+  let has_range = match map.get("hasRange") { Some(Json::True) => true; _ => false }
+  if has_range {
+    return json_obj([("decision", Json::string("allow"))]).stringify()
+  }
+  let path = match opt_string(map, "path") { Some(s) if s != "" => s; _ => return json_obj([("decision", Json::string("allow"))]).stringify() }
+  let is_abs = if path.length() >= 2 && path.get(1) is Some(':') { true } else { path.has_prefix("/") || path.has_prefix("\\") }
+  let full = if is_abs { path } else { cwd + "/" + path }
+  let size = cm_daemon_file_size_raw(@utf8.encode(full))
+  if size <= READ_DENY_BYTES {
+    return json_obj([("decision", Json::string("allow"))]).stringify()
+  }
+  let reason = "context-mode: \"" + path + "\" is " + size.to_string() + " bytes; reading it whole would put all of it in the conversation. Use a ranged read (offset/limit) for the part you need."
+  json_obj([("decision", Json::string("deny")), ("reason", Json::string(reason))]).stringify()
+}
+
+///|
+fn handle_session(op : String, host : String, session_id : String, project_root : String, payload : Json) -> String raise DaemonError {
+  let (project, store) = open_project(project_root)
+  let map = match payload { Json::Object(m) => m; _ => Map::from_array([]) }
+  let result = if op == "session.start" {
+    let notice = @session.start(store, session_id) catch { @session.SessionError(m) => raise DaemonError(m) }
+    json_obj([("text", Json::string(notice))])
+  } else if op == "session.prompt" {
+    let text = match opt_string(map, "text") { Some(t) => t; None => match opt_string(map, "prompt") { Some(t) => t; None => "" } }
+    @session.prompt(store, session_id, project.worktree, host, text) catch { @session.SessionError(m) => raise DaemonError(m) }
+    json_obj([])
+  } else if op == "session.compact" || op == "session.state" {
+    let block = @session.state_block(store, session_id) catch { @session.SessionError(m) => raise DaemonError(m) }
+    json_obj([("text", Json::string(block))])
+  } else {
+    json_obj([])
+  }
+  store.close() catch { @store.StoreError(_) => () }
+  result.stringify()
+}
+
+///|
 fn handle_tool_call(host : String, session_id : String, worktree : String, payload : Json) -> String raise DaemonError {
   let map = match payload { Json::Object(m) => m; _ => raise DaemonError("payload must be an object") }
   let name = req_string(map, "name")
@@ -196,18 +246,25 @@ fn dispatch(line : String) -> (String, Bool) {
   if op == "shutdown" {
     return (ok_response(id, json_obj([("shutdown", Json::boolean(true))])), true)
   }
-  if op != "hook.post" && op != "tool.call" {
+  let session_ops = ["session.start", "session.prompt", "session.compact", "session.state", "session.end"]
+  let is_session_op = session_ops.contains(op)
+  if op != "hook.post" && op != "hook.pre" && op != "tool.call" && !is_session_op {
     return (err_response(id, "UNKNOWN_OP", "unknown op: " + op), false)
   }
   let host = match opt_string(map, "host") { Some(s) if s != "" => s; _ => "claude-code" }
   let session_id = match opt_string(map, "sessionId") { Some(s) => s; None => return (err_response(id, "BAD_REQUEST", "missing sessionId"), false) }
   let project_root = match opt_string(map, "projectRoot") { Some(s) if s != "" => s; _ => match opt_string(map, "cwd") { Some(s) if s != "" => s; _ => return (err_response(id, "BAD_REQUEST", "missing projectRoot/cwd"), false) } }
   let payload = match map.get("payload") { Some(p) => p; None => Json::object(Map::from_array([])) }
+  let cwd = match opt_string(map, "cwd") { Some(c) if c != "" => c; _ => project_root }
   let result = try {
     if op == "hook.post" {
       handle_hook_post(host, session_id, project_root, payload)
-    } else {
+    } else if op == "hook.pre" {
+      handle_hook_pre(payload, cwd)
+    } else if op == "tool.call" {
       handle_tool_call(host, session_id, project_root, payload)
+    } else {
+      handle_session(op, host, session_id, project_root, payload)
     }
   } catch {
     DaemonError(m) => return (err_response(id, "INTERNAL", m), false)

@@ -4,6 +4,7 @@
 #include <string.h>
 #ifdef _WIN32
 #include <io.h>
+#include <windows.h>
 #endif
 
 /* Read one stdin line (without LF/CR). Empty bytes = EOF or empty line. */
@@ -42,5 +43,29 @@ MOONBIT_FFI_EXPORT int32_t cm_cli_stdin_is_tty(void) {
   return _isatty(_fileno(stdin)) ? 1 : 0;
 #else
   return isatty(fileno(stdin)) ? 1 : 0;
+#endif
+}
+MOONBIT_FFI_EXPORT int32_t cm_cli_file_exists(moonbit_bytes_t path) {
+#ifdef _WIN32
+  int32_t n = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)n + 1);
+  if (p == NULL) return 0;
+  if (n > 0) memcpy(p, path, (size_t)n);
+  p[n] = '\0';
+  int wl = MultiByteToWideChar(CP_UTF8, 0, p, -1, NULL, 0);
+  wchar_t *wp = (wchar_t *)malloc((size_t)wl * sizeof(wchar_t));
+  int ok = 0;
+  if (wp != NULL && wl > 0) {
+    MultiByteToWideChar(CP_UTF8, 0, p, -1, wp, wl);
+    DWORD attrs = GetFileAttributesW(wp);
+    ok = (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) ? 1 : 0;
+  }
+  free(wp); free(p);
+  return ok;
+#else
+  FILE *f = fopen((const char *)path, "rb");
+  if (f == NULL) return 0;
+  fclose(f);
+  return 1;
 #endif
 }

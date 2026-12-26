@@ -124,6 +124,28 @@ pub fn list_tools() -> Array[Json] {
       [prop("seq", "number", "optional event seq to read in full")],
       [],
     ),
+    tool_obj(
+      "ctx_stats",
+      "Report bytes kept out of the context window and row counts for this session and project.",
+      [],
+      [],
+    ),
+    tool_obj(
+      "ctx_purge",
+      "Delete stored data for the current session, a source label, or the whole project.",
+      [
+        prop("session", "boolean", "true to purge the current session"),
+        prop("source", "string", "source label to purge"),
+        prop("project", "boolean", "true to purge the whole project"),
+      ],
+      [],
+    ),
+    tool_obj(
+      "ctx_doctor",
+      "Read-only diagnostics for the shared database (schema, integrity, FTS5, tables).",
+      [],
+      [],
+    ),
   ]
 }
 
@@ -246,11 +268,49 @@ fn ctx_resume(store : @store.Store, session_id : String, args : Json) -> ToolOut
 }
 
 ///|
+fn ctx_stats(store : @store.Store, session_id : String, args : Json) -> ToolOutcome raise ToolError {
+  let map = as_object(args)
+  check_keys(map, [])
+  let out = @admin.stats(store, session_id) catch { @admin.AdminError(m) => raise fail(m) }
+  { text : out, is_error : false }
+}
+
+///|
+fn ctx_purge(store : @store.Store, session_id : String, args : Json) -> ToolOutcome raise ToolError {
+  let map = as_object(args)
+  check_keys(map, ["session", "source", "project"])
+  let target_session : String? = match map.get("session") {
+    None => None
+    Some(Json::Null) => None
+    Some(Json::True) => Some(session_id)
+    Some(Json::String(s)) => if s == session_id { Some(s) } else { raise fail("session purge is limited to the current session") }
+    Some(_) => raise fail("'session' must be true or the current session id")
+  }
+  let source = get_string(map, "source")
+  let project = match map.get("project") { Some(Json::True) => true; _ => false }
+  let count = (if target_session is Some(_) { 1 } else { 0 }) + (if source is Some(_) { 1 } else { 0 }) + (if project { 1 } else { 0 })
+  if count != 1 { raise fail("ctx_purge requires exactly one of session, source, or project") }
+  let out = @admin.purge(store, target_session, source, project) catch { @admin.AdminError(m) => raise fail(m) }
+  { text : out, is_error : false }
+}
+
+///|
+fn ctx_doctor(store : @store.Store, args : Json) -> ToolOutcome raise ToolError {
+  let map = as_object(args)
+  check_keys(map, [])
+  let out = @admin.doctor(store) catch { @admin.AdminError(m) => raise fail(m) }
+  { text : out, is_error : false }
+}
+
+///|
 pub fn call(store : @store.Store, session_id : String, worktree : String, agent : String, name : String, args : Json) -> ToolOutcome raise ToolError {
   match name {
     "ctx_index" => ctx_index(store, session_id, worktree, agent, args)
     "ctx_search" => ctx_search(store, session_id, worktree, args)
     "ctx_resume" => ctx_resume(store, session_id, args)
+    "ctx_stats" => ctx_stats(store, session_id, args)
+    "ctx_purge" => ctx_purge(store, session_id, args)
+    "ctx_doctor" => ctx_doctor(store, args)
     _ => raise fail("unknown tool: " + name)
   }
 }

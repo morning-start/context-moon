@@ -53,6 +53,19 @@ pub fn Store::open(path : String) -> Store raise StoreError {
 }
 
 ///|
+/// Open an existing v12 database read-only; never creates schema, never changes journal mode.
+pub fn Store::open_readonly(path : String) -> Store raise StoreError {
+  let db = @sqlite.Db::open_readonly(path) catch { @sqlite.SqliteError(msg) => raise StoreError(msg) }
+  db.busy_timeout(5000)
+  let version = scalar_int(db, "PRAGMA user_version") catch { @sqlite.SqliteError(msg) => { db.close() catch { _ => () }; raise StoreError(msg) } }
+  if version != SCHEMA_VERSION.to_int64() {
+    db.close() catch { _ => () }
+    raise StoreError("unsupported schema user_version " + version.to_string() + "; expected 12")
+  }
+  { db, }
+}
+
+///|
 pub fn Store::user_version(self : Store) -> Int64 raise StoreError {
   scalar_int(self.db, "PRAGMA user_version") catch { @sqlite.SqliteError(msg) => raise StoreError(msg) }
 }

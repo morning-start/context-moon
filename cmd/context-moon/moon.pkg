@@ -13,4 +13,7 @@ import {
   "morning-start/context-moon/core/ipc" @ipc,
   "morning-start/context-moon/core/tools" @tools,
   "morning-start/context-moon/daemon" @daemon,
+  "morning-start/context-moon/core/admin" @admin,
+  "morning-start/context-moon/core/store" @store,
+  "morning-start/context-moon/core/project" @project,
 }

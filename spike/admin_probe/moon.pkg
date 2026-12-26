@@ -1,0 +1,10 @@
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "morning-start/context-moon/core/admin",
+  "morning-start/context-moon/core/store",
+  "morning-start/context-moon/core/index",
+  "moonbitlang/core/env",
+}

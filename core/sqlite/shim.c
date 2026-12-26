@@ -25,6 +25,17 @@ int64_t cm_sqlite_open(moonbit_bytes_t path) {
 }
 
 MOONBIT_FFI_EXPORT
+int64_t cm_sqlite_open_readonly(moonbit_bytes_t path) {
+  char *p = cm_copy_cstr(path);
+  if (p == NULL) return 0;
+  sqlite3 *db = NULL;
+  int rc = sqlite3_open_v2(p, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, NULL);
+  free(p);
+  if (rc != SQLITE_OK) { if (db) sqlite3_close(db); return 0; }
+  return (int64_t)(intptr_t)db;
+}
+
+MOONBIT_FFI_EXPORT
 int32_t cm_sqlite_close(int64_t db) {
   return sqlite3_close((sqlite3 *)(intptr_t)db);
 }

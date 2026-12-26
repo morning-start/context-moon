@@ -3,6 +3,10 @@
 extern "c" fn cm_sqlite_open_raw(path : Bytes) -> Int64 = "cm_sqlite_open"
 
 ///|
+#borrow(path)
+extern "c" fn cm_sqlite_open_readonly_raw(path : Bytes) -> Int64 = "cm_sqlite_open_readonly"
+
+///|
 extern "c" fn cm_sqlite_close_raw(db : Int64) -> Int32 = "cm_sqlite_close"
 
 ///|
@@ -63,6 +67,13 @@ pub struct Db {
 pub fn Db::open(path : String) -> Db raise SqliteError {
   let handle = cm_sqlite_open_raw(@utf8.encode(path))
   guard handle != 0 else { raise SqliteError("failed to open SQLite database: " + path) }
+  { handle, }
+}
+
+///|
+pub fn Db::open_readonly(path : String) -> Db raise SqliteError {
+  let handle = cm_sqlite_open_readonly_raw(@utf8.encode(path))
+  guard handle != 0 else { raise SqliteError("failed to open SQLite database read-only: " + path) }
   { handle, }
 }
 

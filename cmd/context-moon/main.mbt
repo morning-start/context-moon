@@ -16,7 +16,7 @@ fn main {
   }
   if args.length() > 1 {
     match args[1] {
-      "daemon" | "server" | "mcp" | "hook" => {
+      "daemon" | "server" | "mcp" | "hook" | "doctor" => {
         let code = run_extra(args)
         if code != 0 {
           exit(code)
