@@ -11,12 +11,16 @@
 - [x] 2. 选定并跑通内嵌 SQLite + FTS5 绑定（倾向 `moonbitstack/moonsqlite`，不满足则 vendored amalgamation + C FFI，记录取舍）— gate: spike 程序退出 0，打印 sqlite 版本并证明 FTS5 porter/trigram/fts5vocab、WAL、busy_timeout、事务、参数绑定全通过 | deps: 1
 - [x] 3. 用上游 context-mode 生成/固化 schema v12 样本库并验证双向读写 — gate: 样本 `user_version=12`；我们的读取程序读出 events/sources/chunks；我们的写入经上游 reader（或上游 CLI/内部查询）读回；`PRAGMA integrity_check` ok | deps: 2
 - [x] 4. 跑通当前用户级本机 IPC（Windows 命名管道）+ 单实例 + 并发连接 — gate: 两个并发客户端均收到正确响应；第二个 daemon 启动被单实例锁拒绝；退出后锁/端点可清理 | deps: 1
-- [ ] 5. 固化 M0 结论并更新文档、提交 — gate: 新增 M0 笔记（选型、命令、输出、未决项）并勾选 IMPLEMENTATION M0；`moon check`/`moon test` 通过；commit 完成 | deps: 2,3,4
+- [x] 5. 从空库按上游 DDL 建到 schema v12，并加 `core/store` 初始化接口 — gate: 新建空库后 `user_version=12`、必需表齐全、`integrity_check=ok`，能写入并读回 event/source/chunk | deps: 2
+- [ ] 6. SQLite 跨进程并发写不损坏 — gate: 两个进程各写 N 行均成功、总数=2N、`integrity_check=ok` | deps: 5
+- [ ] 7. 双名入口 `context-moon` / `context-mode` 启动到同一实现 — gate: 两个可执行名运行均 exit 0 且 `--version`/`--help` 行为一致 | deps: 1 | owner: cli-entry
+- [ ] 8. 固化 M0 结论并更新文档 — gate: 新增 `docs/M0-FINDINGS.md`、勾选 IMPLEMENTATION M0、`moon check`/`moon test` 通过、commit 完成 | deps: 3,4,5,6,7
 
 ## Dispatch
 | item | owner | write scope | wave | gate |
 |---|---|---|---|---|
 | 4 | ipc-spike | `spike/ipc_probe/**`（仅此目录） | 1 | 两个并发客户端收到正确响应；第二个服务启动被单实例锁拒绝；退出后端点/锁可清理（已收集，entry 6） |
+| 7 | cli-entry | `cmd/context-moon/**`（仅此目录） | 2 | 两个可执行名 run 均 exit 0 且 `--version`/`--help` 一致 |
 
 ## 1. 调查现状与工具链
 - Saw: 仓库只有 MoonBit 模板 + 设计文档（最新提交 `5e90818`）；[IMPLEMENTATION.md] 的 M0 有 6 个验收点；`moon 0.1.20261029`、`moon build --target native` 已在本机通过并产出 `main.exe`；PATH 中没有 `cl`/`gcc`/`clang`/`sqlite3`/`python`，有 `node v26.13.1`、`npx`、`git`；`~/.moon/registry` 可见 `moonbitstack/moonsqlite 0.4.2`（vendored amalgamation on native）、`moonbit-community/sqlite3 0.2.5`、`mizchi/sqlite 0.3.1` 等候选；npm `_npx` 缓存中有上游 `context-mode@2.2.24`（含 `cli.mjs`、`fixtures/`）可作为生成样本库的来源。
@@ -55,4 +59,16 @@
 - Decided: 接受该 spike 作为 M0 的本机 IPC 可行性证明；记录其限制（仅 Windows、未做跨用户 ACL 实测/压力测试、协议解析在 C 线程、生产需迁回 MoonBit 或换并发原语），不把 spike 代码直接当生产 RPC 实现。
 - Did: 子代理写入 `spike/ipc_probe/{moon.pkg,main.mbt,ipc_stub.c,gate.ps1,README.md,.gitignore,pkg.generated.mbti}`；我在合并树上独立重跑 gate；清除残留进程检查为空。
 - Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File spike\ipc_probe\gate.ps1` → `GATE_OK (key=gate)`，gate exit=0；输出含 `CLIENT_OK nonce=c1 ...`、两个并发客户端 b/a 均 CLIENT_OK 且日志显示 b 在 a 两次 ping 之间完成、`SERVER_REFUSED reason=already-running ... exit=2`、`SHUTDOWN_OK resp=[bye]`、`SERVER_STOPPED`、重启后 `CLIENT_OK nonce=c4`、强杀后重启 `CLIENT_OK nonce=c5`；无残留 ipc_probe 进程。
+- Outcome: done
+## 7. 核对 M0 验收清单，补齐计划缺口
+- Saw: 重读 `docs/IMPLEMENTATION.md` 的 M0 六条，发现已完成的 1–4 项只覆盖了 native 构建、SQLite/FTS5、上游样本读写、IPC；还缺三条真实验收：双名入口（两个名字启动到同一行为）、从空库建到 schema v12（我们目前只是打开上游已有的 v12 库）、SQLite 并发读写（只测过单连接 WAL/事务）。
+- Decided: 不把 M0 勾成完成；把计划拆成 5/6/7 三项补齐上述验收，原「固化结论」顺延为第 8 项；第 7 项与第 5 项路径不相交，派给子代理 `cli-entry` 并行做。
+- Did: 编辑 Plan：新增 5（schema v12 建库 + core/store 初始化）、6（跨进程并发写）、7（双名入口，owner cli-entry），原 5 改为 8 并更新 deps；Dispatch 表登记第 7 项；派发 `cli-entry`。
+- Evidence: 本 entry 的 Plan diff；`list_agents` 显示 `cli-entry` 已启动（随后检查）。
+- Outcome: done
+## 8. 从空库建到 schema v12（core/store）
+- Saw: 上游样本库的 `sqlite_master` 给出 v12 的完整 DDL（events/meta/sources/chunks/chunks_tri/chunks_vocab/line_units + 8 个事件/来源索引），可直接作为数据契约；首次实现 `Store::prepare` 返回 `@sqlite.Stmt` 时，探针因 `SqliteError` 与 `StoreError` 错误类型不匹配编译失败（4122），于是给 store 增加 `Stmt` 包装并统一抛 `StoreError`。
+- Decided: 在 `core/store` 提供 `Store::open`：`user_version=0` 时执行 v12 DDL 并置 12；已是 12 直接使用；其它版本拒绝；固定 busy_timeout=5000 与 WAL。DDL 以 `schema_v12.sql` 为源、嵌入 `schema.mbt`，避免部署时依赖文件路径。上游 DDL 中的 `idx_events_cost_session_turn` 是 UNIQUE，按上游保留。
+- Did: 新增 `core/store/{moon.pkg,schema_v12.sql,schema.mbt,store.mbt,README.md}`、`spike/store_probe/{moon.pkg,main.mbt}`、`tests/fixtures/compare_schema.mjs`；删除临时 dump 脚本；重跑探针与 schema 对比。
+- Evidence: `moon run --target native spike/store_probe -- _build/store-probe/fresh.db` 退出 0 → `PASS fresh_user_version_12`、7 个 `table_*`（events/meta/sources/chunks/chunks_tri/chunks_vocab/line_units）、`PASS integrity_check_ok`、`PASS event_written`、`PASS source_written`、`PASS chunk_fts_readback`、`PASS integrity_check_after_write`、`STORE_OK`；`node tests/fixtures/compare_schema.mjs tests/fixtures/upstream-v12/context.db _build/store-probe/fresh.db` → `schema_objects_compared=15 diffs=0`、`SCHEMA_MATCH_OK`。
 - Outcome: done
