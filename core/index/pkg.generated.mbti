@@ -12,7 +12,11 @@ pub fn index_text(@store.Store, String, String, String, String, String) -> Index
 
 pub fn iso8601(Int64) -> String
 
+pub fn pack_lines(Array[String], Int64) -> String
+
 pub fn search(@store.Store, String, String, String, String, Int32) -> Array[SearchHit] raise IndexError
+
+pub fn select_lines(@store.Store, String, Int64, String, Int32) -> Array[LineHit] raise IndexError
 
 // Errors
 pub(all) suberror IndexError {
@@ -25,6 +29,11 @@ pub struct IndexResult {
   chunk_count : Int32
   unit_count : Int32
   bytes_total : Int64
+}
+
+pub struct LineHit {
+  ord : Int64
+  body : String
 }
 
 pub struct SearchHit {

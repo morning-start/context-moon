@@ -25,6 +25,8 @@ pub let protocol_version : Int32 = 1
 pub let schema_version : Int32 = 12
 ///|
 pub let replace_trigger_bytes : Int64 = 4096
+///|
+pub let replace_return_bytes : Int64 = 96
 
 ///|
 pub fn data_root() -> String {
@@ -252,6 +254,18 @@ fn tool_command_of(map : Map[String, Json]) -> String {
 }
 
 ///|
+fn tool_intent_of(map : Map[String, Json]) -> String {
+  let parts : Array[String] = []
+  for k in ["prompt", "description", "command", "cmd", "file_path", "path", "url", "pattern", "query"] {
+    match map.get(k) {
+      Some(Json::String(s)) if s.trim().length() > 0 => parts.push(s)
+      _ => ()
+    }
+  }
+  parts.join(" ")
+}
+
+///|
 /// Quote-aware whitespace folding outside quotes, matching the journal command key.
 fn canonical_command(code : String) -> String {
   let sb = StringBuilder()
@@ -363,18 +377,41 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
     return json_obj([("decision", Json::string("allow"))]).stringify()
   }
   let label = "context-moon:post:" + tool + ":" + call_id + (if is_error { ":error" } else { "" })
-  let indexed = try {
-    let _ = @index.index_text(store, session_id, project.worktree, host, label, text)
-    true
+  let indexed_source = try {
+    let result = @index.index_text(store, session_id, project.worktree, host, label, text)
+    Some(result.source_id)
   } catch {
-    @index.IndexError(m) => { log_line("hook.post index failed: " + m); false }
+    @index.IndexError(m) => { log_line("hook.post index failed: " + m); None }
   }
-  if !indexed {
-    return json_obj([("decision", Json::string("allow")), ("meta", json_obj([("indexed", Json::boolean(false))]))]).stringify()
+  match indexed_source {
+    None => return json_obj([("decision", Json::string("allow")), ("meta", json_obj([("indexed", Json::boolean(false))]))]).stringify()
+    Some(_) => ()
   }
   let mut pointer = "context-mode: " + tool + " output was " + bytes.to_string() + " bytes. The full output was indexed as \"" + label + "\". Use ctx_search with queries describing what you need; the full output remains in the local Context Mode index."
   if is_error {
     pointer += "\nFirst " + preview(text, 300).length().to_string() + " characters:\n" + preview(text, 300)
+  } else {
+    match indexed_source {
+      Some(source_id) => {
+        let intent = tool_intent_of(input_map)
+        if intent != "" {
+          let lines : Array[@index.LineHit] = try {
+            @index.select_lines(store, session_id, source_id, intent, 8)
+          } catch {
+            @index.IndexError(m) => { log_line("hook.post select failed: " + m); [] }
+          }
+          if lines.length() > 0 {
+            let bodies : Array[String] = []
+            for line in lines { bodies.push(line.body) }
+            let selected = @index.pack_lines(bodies, replace_return_bytes)
+            if selected != "" {
+              pointer = selected + "\n" + pointer
+            }
+          }
+        }
+      }
+      None => ()
+    }
   }
   let returned = if is_error { bytes } else { bytes_of(pointer) }
   let kind = if is_error { "toolerr" } else if edit { "edit" } else if shell { "cmd" } else { "index" }

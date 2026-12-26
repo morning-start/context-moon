@@ -35,13 +35,13 @@ $cread = ((Get-Content -Raw $f) | & $exe hook --agent claude-code 2>$null | Out-
 Check ($cread -match 'hookSpecificOutput' -and $cread -match 'permissionDecision' -and $cread -match 'deny') 'PreToolUse large Read denied'
 $f = 'tests\fixtures\official\claude-post-bash-big.json'
 $cbig = ((Get-Content -Raw $f) | & $exe hook --agent claude-code 2>$null | Out-String)
-Check ($cbig -match 'hookSpecificOutput' -and $cbig -match 'updatedToolOutput' -and $cbig -match 'officialreplaytoken.*indexed|indexed as') 'PostToolUse large Bash replaced'
+Check ($cbig -match 'hookSpecificOutput' -and $cbig -match 'updatedToolOutput' -and $cbig -match 'indexed as' -and $cbig -match 'officialreplaytoken') 'PostToolUse large Bash replaced with selected lines'
 $f = 'tests\fixtures\official\claude-post-edit-small.json'
 $cedit = ((Get-Content -Raw $f) | & $exe hook --agent claude-code 2>$null | Out-String)
 Check ($LASTEXITCODE -eq 0 -and $cedit.Trim().Length -eq 0) 'PostToolUse small Edit stays silent'
 $f = 'tests\fixtures\official\claude-post-webfetch-big.json'
 $cidx = ((Get-Content -Raw $f) | & $exe hook --agent claude-code 2>$null | Out-String)
-Check ($cidx -match 'updatedToolOutput' -and $cidx -match 'indexed as') 'PostToolUse large WebFetch replaced'
+Check ($cidx -match 'updatedToolOutput' -and $cidx -match 'indexed as' -and $cidx -match 'officialindextoken') 'PostToolUse large WebFetch replaced with selected lines'
 $f = 'tests\fixtures\official\claude-failure-small.json'
 $cfail = ((Get-Content -Raw $f) | & $exe hook --agent claude-code 2>$null | Out-String)
 Check ($LASTEXITCODE -eq 0 -and $cfail.Trim().Length -eq 0) 'PostToolUseFailure stays silent'

@@ -26,6 +26,12 @@ pub struct SearchHit {
 }
 
 ///|
+pub struct LineHit {
+  ord : Int64
+  body : String
+}
+
+///|
 fn exec(store : @store.Store, sql : String) -> Unit raise IndexError {
   store.exec(sql) catch { @store.StoreError(msg) => raise IndexError(msg) }
 }
@@ -252,6 +258,38 @@ fn sanitize_query(query : String) -> String {
     }
   }
   parts.join(" ")
+}
+
+///|
+/// Any-word FTS query used for the bounded replacement preview.
+fn sanitize_any_query(query : String) -> String {
+  let parts : Array[String] = []
+  for raw in query.split(" ") {
+    let term = raw.to_owned().trim().to_owned()
+    if term.length() > 0 {
+      let escaped = term.replace_all(old="\"", new="\"\"")
+      parts.push("\"" + escaped + "\"")
+    }
+  }
+  parts.join(" OR ")
+}
+
+///|
+/// Select whole line units for a bounded replacement preview, best BM25 hits first.
+pub fn select_lines(store : @store.Store, session_id : String, source_id : Int64, query : String, limit : Int) -> Array[LineHit] raise IndexError {
+  let fts = sanitize_any_query(query)
+  let out : Array[LineHit] = []
+  if fts == "" { return out }
+  let stmt = prepare(store, "SELECT ord, body FROM line_units WHERE line_units MATCH ? AND session_id = ? AND source_id = ? ORDER BY rank LIMIT ?")
+  st_bind_text(stmt, 1, fts)
+  st_bind_text(stmt, 2, session_id)
+  st_bind_int(stmt, 3, source_id)
+  stmt.bind_int(4, limit.to_int64()) catch { @store.StoreError(msg) => raise IndexError(msg) }
+  while st_step(stmt) {
+    out.push({ ord : stmt.column_int(0), body : stmt.column_text(1) })
+  }
+  stmt.finalize()
+  out
 }
 
 ///|

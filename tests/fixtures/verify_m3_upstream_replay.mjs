@@ -15,7 +15,7 @@ check(!!err && err.path === 'lib', 'replay_toolerr_path');
 check(!!err && err.exit_code === 2, 'replay_toolerr_exit_code');
 const smallCmd = one("SELECT kind, ok, key, path FROM events WHERE session_id='official-claude-session' AND kind='cmd' AND key = ?", 'Bash:echo official-replay');
 check(!!smallCmd && smallCmd.ok === 1 && smallCmd.path === null, 'replay_small_cmd_event');
-const bigCmd = one("SELECT kind, key FROM events WHERE session_id='official-claude-session' AND kind='cmd' AND key = ?", 'Bash:cat official-replay-big');
+const bigCmd = one("SELECT kind, key FROM events WHERE session_id='official-claude-session' AND kind='cmd' AND key = ?", 'Bash:cat officialreplaytoken');
 check(!!bigCmd, 'replay_big_cmd_key');
 const edit = one("SELECT kind, ok, key, path FROM events WHERE session_id='official-edit-session'");
 check(!!edit && edit.kind === 'edit' && edit.ok === 1 && edit.path === 'src/a.ts' && edit.key === null, 'replay_edit_row');

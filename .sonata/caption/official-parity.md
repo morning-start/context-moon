@@ -7,7 +7,7 @@
 ## Plan
 - [x] 1. 建立 `tests/m3-next.ps1` 总验收/交叉检查入口 — gate: `powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-next.ps1` → `M3_NEXT_OK`（entry 1）
 - [x] 2. 补 `edit`/`index`/`cmd` Journal 行与 key/path — gate: `tests\m3-upstream-replay.ps1` → `M3_UPSTREAM_REPLAY_OK` | deps: 1（entry 2）
-- [ ] 3. 大输出按 BM25 选片段替换（保留 pointer 回退）— gate: `tests\m3-upstream-replay.ps1` → `M3_UPSTREAM_REPLAY_OK` | deps: 2
+- [x] 3. 大输出按 BM25 选片段替换（保留 pointer 回退）— gate: `tests\m3-upstream-replay.ps1` → `M3_UPSTREAM_REPLAY_OK` | deps: 2（entry 3）
 - [ ] 4. 在真实 DSH/MCP/Pi 验 6 个 `ctx_*` 工具、scope 与 purge — gate: `tests\m3-dsh-sandbox.ps1` → `M3_DSH_SANDBOX_OK`；`tests\m3-tools.ps1` → `M3_TOOLS_OK` | deps: 1
 
 ## Dispatch
@@ -28,5 +28,15 @@
 - Decided: 增加工具分类（shell/edit/其他）、canonical command、通用 `insert_journal_event`；小成功 Bash/Edit 也写行；大输出非 shell 非 edit 写 `index`；保留 pointer 回退与 error/toolerr 语义。
 - Did: 改 `daemon/daemon.mbt`；新增 `tests/fixtures/official/claude-post-edit-small.json` 和 `claude-post-webfetch-big.json`；扩展 `tests/m3-upstream-replay.ps1` 与 `verify_m3_upstream_replay.mjs`；更新 DSH verifier、`docs/OFFICIAL-TESTS.md`、`docs/M3-HOOKS.md`。
 - Evidence: `tests\m3-upstream-replay.ps1` exit 0，新增 `replay_small_cmd_event`、`replay_big_cmd_key`、`replay_edit_row`、`replay_index_row`、`replay_index_key`、`replay_index_body_empty`、`replay_index_fts` 全 PASS；`tests\m3-next.ps1` exit 0（5 个 M3 gate + moon check/test）；`tests\m1-gate.ps1`、`tests\m2-gate.ps1` exit 0。
+- Outcome: done
+
+- Evidence: `tests\m3-upstream-replay.ps1` exit 0，新增 `replay_small_cmd_event`、`replay_big_cmd_key`、`replay_edit_row`、`replay_index_row`、`replay_index_key`、`replay_index_body_empty`、`replay_index_fts` 全 PASS；`tests\m3-next.ps1` exit 0（5 个 M3 gate + moon check/test）；`tests\m1-gate.ps1`、`tests\m2-gate.ps1` exit 0。
+- Outcome: done
+
+## 3. 大输出 BM25 片段选择
+- Saw: `handle_hook_post` 仍只返回 pointer；`core/index` 有 `chunks`/`line_units` FTS，但没有按 intent 取片段给替换结果。官方 2.2.25 的替换路径会先选 BM25 片段，再返回有界文本。
+- Decided: 新增 `core/index/select.mbt` 的 `pack_lines` 与 `select_lines`；对 `line_units` 用 any-word FTS 取整行，选择部分按 `replace_return_bytes=96` 预算；无命中/无空间时回退现有 pointer；保留 pointer footer 以兼容现有宿主/测试。
+- Did: 新增 `core/index/select.mbt`；`core/index/index.mbt` 增加 `LineHit`/`select_lines`；`daemon/daemon.mbt` 增加 `replace_return_bytes`、`tool_intent_of` 并在索引后拼接选中行；更新 big fixtures 的 intent；replay gate 要求结果含选中 token。
+- Evidence: `tests\m3-upstream-replay.ps1` exit 0；`PostToolUse large Bash replaced with selected lines`、`PostToolUse large WebFetch replaced with selected lines` 均 PASS；`tests\m3-next.ps1` exit 0（5 个 M3 gate + moon check/test）；`tests\m1-gate.ps1`、`tests\m2-gate.ps1` exit 0。
 - Outcome: done
 
