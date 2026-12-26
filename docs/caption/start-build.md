@@ -10,13 +10,13 @@
 - [x] 1. 把模板切到 native 目标并验证最小可执行文件 — gate: `moon.mod` 为 `preferred_target = "native"`，`moon build --target native` 退出 0 且产出 exe
 - [x] 2. 选定并跑通内嵌 SQLite + FTS5 绑定（倾向 `moonbitstack/moonsqlite`，不满足则 vendored amalgamation + C FFI，记录取舍）— gate: spike 程序退出 0，打印 sqlite 版本并证明 FTS5 porter/trigram/fts5vocab、WAL、busy_timeout、事务、参数绑定全通过 | deps: 1
 - [x] 3. 用上游 context-mode 生成/固化 schema v12 样本库并验证双向读写 — gate: 样本 `user_version=12`；我们的读取程序读出 events/sources/chunks；我们的写入经上游 reader（或上游 CLI/内部查询）读回；`PRAGMA integrity_check` ok | deps: 2
-- [ ] 4. 跑通当前用户级本机 IPC（Windows 命名管道）+ 单实例 + 并发连接 — gate: 两个并发客户端均收到正确响应；第二个 daemon 启动被单实例锁拒绝；退出后锁/端点可清理 | deps: 1 | owner: ipc-spike
+- [x] 4. 跑通当前用户级本机 IPC（Windows 命名管道）+ 单实例 + 并发连接 — gate: 两个并发客户端均收到正确响应；第二个 daemon 启动被单实例锁拒绝；退出后锁/端点可清理 | deps: 1
 - [ ] 5. 固化 M0 结论并更新文档、提交 — gate: 新增 M0 笔记（选型、命令、输出、未决项）并勾选 IMPLEMENTATION M0；`moon check`/`moon test` 通过；commit 完成 | deps: 2,3,4
 
 ## Dispatch
 | item | owner | write scope | wave | gate |
 |---|---|---|---|---|
-| 4 | ipc-spike | `spike/ipc_probe/**`（仅此目录） | 1 | 两个并发客户端收到正确响应；第二个服务启动被单实例锁拒绝；退出后端点/锁可清理 |
+| 4 | ipc-spike | `spike/ipc_probe/**`（仅此目录） | 1 | 两个并发客户端收到正确响应；第二个服务启动被单实例锁拒绝；退出后端点/锁可清理（已收集，entry 6） |
 
 ## 1. 调查现状与工具链
 - Saw: 仓库只有 MoonBit 模板 + 设计文档（最新提交 `5e90818`）；[IMPLEMENTATION.md] 的 M0 有 6 个验收点；`moon 0.1.20261029`、`moon build --target native` 已在本机通过并产出 `main.exe`；PATH 中没有 `cl`/`gcc`/`clang`/`sqlite3`/`python`，有 `node v26.13.1`、`npx`、`git`；`~/.moon/registry` 可见 `moonbitstack/moonsqlite 0.4.2`（vendored amalgamation on native）、`moonbit-community/sqlite3 0.2.5`、`mizchi/sqlite 0.3.1` 等候选；npm `_npx` 缓存中有上游 `context-mode@2.2.24`（含 `cli.mjs`、`fixtures/`）可作为生成样本库的来源。
@@ -49,4 +49,10 @@
 - Decided: 把上游生成的库作为固化 fixture 放到 `tests/fixtures/upstream-v12/context.db`，生成脚本与 `node:sqlite` 读回脚本一起提交；我们的探针在副本上验证：读上游行、FTS、写入 event/source/chunk/chunks_tri/line_unit、事务提交、integrity_check，再由 `node:sqlite`（上游使用的同一 SQLite 引擎）读回我们的行。
 - Did: 新增 `tests/fixtures/upstream-v12/context.db`（233472 bytes，生成于 2026-12-26）、`tests/fixtures/make_upstream_fixture.mjs`、`tests/fixtures/verify_with_upstream.mjs`、`spike/schema_probe/{main.mbt,moon.pkg}`；修正 trigram 断言为 `count(*)`，修正读回脚本引号；清理临时 `spike/upstream-data` 与检查脚本。
 - Evidence: `moon run --target native spike/schema_probe -- _build/schema-probe/context.db` 退出 0：`PASS user_version_12`、`PASS read_upstream_events`、`PASS read_upstream_prompt`、`PASS read_upstream_sources`、`PASS read_upstream_chunks`、`PASS fts_query_upstream_chunks`、`PASS fts_trigram_upstream_chunks`、`PASS own_event_written`、`PASS own_source_written`、`PASS own_chunk_fts_written`、`PASS integrity_check_ok`、`SCHEMA_OK`。`node tests/fixtures/verify_with_upstream.mjs _build/schema-probe/context.db` 退出 0，输出 `UPSTREAM_READER_OK`，其中 `PASS our_event_readable`/`our_source_readable`/`our_chunk_fts_readable`/`our_chunks_tri_readable`/`our_line_unit_readable`。
+- Outcome: done
+## 6. 本机 IPC + 单实例锁 + 并发连接（子代理 ipc-spike）
+- Saw: 子代理在 `spike/ipc_probe/**` 实现并跑通 Win32 命名管道验证；我复核时 `gate.ps1` 通过。关键事实：管道名 `\\.\pipe\context-moon-<user>-<key>`（非 Global），受保护 DACL 只允许 SYSTEM/Administrators/当前用户 SID；`CreateMutexA(Local\...)` 单实例，第二实例 `SERVER_REFUSED` 并 exit 2；accept 后每连接一个线程、`nMaxInstances=16`；按行协议 ping/pong + shutdown。
+- Decided: 接受该 spike 作为 M0 的本机 IPC 可行性证明；记录其限制（仅 Windows、未做跨用户 ACL 实测/压力测试、协议解析在 C 线程、生产需迁回 MoonBit 或换并发原语），不把 spike 代码直接当生产 RPC 实现。
+- Did: 子代理写入 `spike/ipc_probe/{moon.pkg,main.mbt,ipc_stub.c,gate.ps1,README.md,.gitignore,pkg.generated.mbti}`；我在合并树上独立重跑 gate；清除残留进程检查为空。
+- Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File spike\ipc_probe\gate.ps1` → `GATE_OK (key=gate)`，gate exit=0；输出含 `CLIENT_OK nonce=c1 ...`、两个并发客户端 b/a 均 CLIENT_OK 且日志显示 b 在 a 两次 ping 之间完成、`SERVER_REFUSED reason=already-running ... exit=2`、`SHUTDOWN_OK resp=[bye]`、`SERVER_STOPPED`、重启后 `CLIENT_OK nonce=c4`、强杀后重启 `CLIENT_OK nonce=c5`；无残留 ipc_probe 进程。
 - Outcome: done
