@@ -2,6 +2,23 @@
 
 This is a [MoonBit](https://docs.moonbitlang.com) project.
 
+## Project instructions (read first)
+
+本仓库当前处于**设计文档阶段**，还没有实现。开始实现前先读 [`docs/README.md`](docs/README.md)，
+并按 [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md) 的里程碑推进：
+
+- 定位是 Context Mode 的完整替代：用 `context-moon` 和 `context-mode` 两个名字调用均可，
+  外部数据、工具和 CLI 约定沿用上游；兼容面见 `docs/COMPATIBILITY.md`。
+- 目标/边界见 `docs/GOALS.md`；共享数据与上游 schema 兼容见 `docs/STORAGE.md`。
+- 数据根目录固定为 `~/.context-mode`，与上游共用 `projects/<projectKey>/context.db`；
+  不要另建私有数据库或私有表（兼容上游 `CONTEXT_MODE_DATA_DIR`，测试也用它隔离）。
+- 引擎用 MoonBit 原生目标实现（当前模板的 `preferred_target = "wasm"` 是脚手架，实现时调整）；
+  不引入 Node 运行时依赖。宿主侧只做薄入口。
+- 参考上游 `mksglu/context-mode` 只用于核对行为/数据契约；上游是 ELv2，本仓库是 Apache-2.0，
+  **不得复制或改写其代码/文档文本**。
+- 文档与实现冲突时先修文档；契约、阈值、工具名和 schema 基线必须单一来源。
+- 本仓库不实现 DSH 插件（在 `dsh-context-enhance`），也不写 forge 的会话历史/记忆数据。
+
 You can browse and install extra skills here:
 <https://github.com/moonbitlang/skills>
 

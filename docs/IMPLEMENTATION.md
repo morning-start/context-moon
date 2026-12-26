@@ -1,0 +1,185 @@
+# 实施与验收
+
+> 状态：尚未实现。本文件是给后续实现会话的工作地图；实现时可以调整顺序，但必须先改文档再改代码。
+
+## 1. 开工前检查
+
+1. 读 [README.md](README.md)、[GOALS.md](GOALS.md)、[COMPATIBILITY.md](COMPATIBILITY.md)、
+   [ARCHITECTURE.md](ARCHITECTURE.md)、[STORAGE.md](STORAGE.md)、[CONTRACTS.md](CONTRACTS.md)、
+   [HOSTS.md](HOSTS.md)。
+2. 从 [REFERENCES.md](REFERENCES.md) 拉取/打开上游参考；**只参考行为与数据契约，不复制 ELv2 代码/文档**。
+3. 确认 `moon` 工具链可构建 **native** 目标；当前模板 `preferred_target = "wasm"` 只是脚手架，v1 要改成 native。
+4. 用一份上游样本库验证：能打开 `/tmp/.../context.db`、读取 `user_version=12`、执行 FTS 查询、
+   写入一行后上游 reader 能读（详见 M0）。
+
+## 2. 代码组织建议
+
+按职责分包，避免把所有东西放一个文件；具体 MoonBit 包名/文件路径可在实现时定，但边界要保持：
+
+```text
+core/contracts      常量、错误码、协议类型、工具 schema（单一来源）
+core/project        projectKey/worktree、路径规范化
+core/store          SQLite 句柄、事务、schema 兼容、清理
+core/index          分块、FTS 写入/查询、source/chunk/line_units 维护
+core/journal        events、状态块、prompt 召回
+core/tools          ctx_* 处理函数
+core/exec           子进程执行、超时、进程树、环境（M4）
+daemon/             生命周期、IPC 服务、路由、句柄池
+cli/                hook / mcp 桥 / doctor / version
+hosts/claude-code/  原生配置与最小入口
+hosts/codex/        原生配置与最小入口
+hosts/pi/           Pi 扩展入口（宿主 JS/TS，薄）
+```
+
+DSH 插件不在本仓库；它的代码在 `dsh-context-enhance`。
+
+## 3. 里程碑
+
+### M0 — 技术底座验证
+
+目标：证明 MoonBit 原生形态能承载这个产品的最小要素，不写完整产品。
+
+- [ ] native 构建可产出 `context-moon` 可执行文件（Windows 优先）。
+- [ ] 确定双名分发方式：同一二进制按 `argv[0]` 分派，或发布两个入口（`context-moon` / `context-mode`）；
+      验证两个名字启动到同一行为。
+- [ ] 选型并跑通**内嵌 SQLite + FTS5**（参考候选见 REFERENCES）；跑通建表到 schema v12、
+      `user_version` 检查、WAL、busy timeout、并发读写。
+- [ ] 读写一份上游生成的样本 `context.db`：读 `events/sources/chunks`；写入可验证的记录；
+      如果上游 Node 版本可运行，验证上游能读我们的写入。
+- [ ] 跑通本机用户级 IPC（Windows 命名管道、Unix socket 至少一个）+ 单实例锁 + 并发连接。
+- [ ] 记录 SQLite 绑定/打包方式的决定；如候选不满足 FTS5/本地构建，优先 vendored amalgamation。
+
+验收：有可重复的 spike 代码/测试阅读记录（可留在实现分支或测试里）；不满足的项不进入 M1。
+
+### M1 — 共享核心竖切
+
+- [ ] `core/project`：项目解析、projectKey、worktree；与上游一致。
+- [ ] `core/store`：schema v12 打开/新建/版本守卫、事务、句柄池、初始化 `context-moon/run` 路径。
+- [ ] daemon：自动启动、锁、端点、协议 v1（至少 `health`、`hook.post`、`tool.call`）；
+      日志和版本握手；单实例测试。
+- [ ] CLI/MCP 兼容入口：`context-mode`/`context-moon` 双名；bare-pipe → MCP stdio；
+      `server|mcp --agent`、`hook --agent`、旧 `hook <platform> <event>`、`--version`、`help`；
+      MCP 握手/`tools/list` 与薄 stdio 桥；上游风格参数的 fixture。
+- [ ] `hook.post`：阈值判断 → 完整分块入库（先提交）→ 返回替换或 allow；自身工具不递归。
+- [ ] 工具：`ctx_index`、`ctx_search`、`ctx_resume(seq)`；索引/检索在共享表上工作，并保持 FTS 一致性。
+- [ ] fail-open：daemon 不可用/超时/DB 写入失败时 post-hook 不改原结果；工具返回清晰错误。
+- [ ] 测试：大输出替换后能搜索/取回；写入的数据能被上游兼容 reader 读；项目目录/ schema 基线正确。
+
+验收：至少一个真实宿主的 hook payload（可用录制 fixture）走通；
+daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
+
+### M2 — 会话连续性、策略与管理
+
+- [ ] `session.start/prompt/compact/end/state`：注册会话、journal、状态块；
+      状态块有界、确定性、整行/指针化；与上游共享 `events` 契约。
+- [ ] `hook.pre`：无限定整文件读取的大小判断与拒绝；有范围读取放行；错误/超时放行。
+      在 `ctx_execute` 不可用时，拒绝文案只提供确实存在的替代方式（范围读取等），不要指向未实现工具。
+- [ ] `ctx_stats`、`ctx_purge`、`ctx_doctor`；只做显式清理/只读诊断；FTS、计数、owner 清理一致。
+- [ ] `doctor` CLI 的兼容入口（只读检查；常用 flags/退出码按上游对齐）；`setup` 命令放到 M5 完整对齐。
+- [ ] daemon 空闲退出/自动拉起；SQLite 并发压力测试；上游 owner/cleanup 共存测试。
+- [ ] 更多错误分类（schema 不支持、DB 忙/损坏、版本不一致）与本地日志。
+
+验收：多会话/多进程并发写 10 万级字节输出无损坏、无忙等；kill daemon 重启后状态块与索引仍正确；
+`ctx_purge` 后 FTS 与其他表无残留不一致。
+
+### M3 — 宿主接入
+
+- [ ] **DSH**（`dsh-context-enhance` 仓库）：Provider/工具管线改为调本机 RPC；不再每会话 npx 上游 MCP；
+      保持 Provider ID/MCP server 键/工具名 `context-mode`/`ctx_*` 不变；覆盖 pre/post、session、压缩提示；
+      与 forge 的压缩/注入共存有测试或明确约束。
+- [ ] **Claude Code**：原生插件包 + hooks + MCP stdio 薄桥；录制真实 payload 做 fixture；端到端至少一条大输出与大文件路径。
+- [ ] **Codex**：原生插件/hooks/MCP；核实 hooks feature 开关与事件字段；fixture + 端到端。
+- [ ] **Pi**：扩展事件接 pre/post/session；直接注册 `ctx_*`（或明确选择 MCP 备选）；fixture + 端到端。
+- [ ] 所有入口的身份、超时、失败放行统一走 CONTRACTS；不在入口里写阈值/业务规则。
+- [ ] 宿主插件身份对照：插件名、MCP 服务键、工具前缀、skills 名与上游同类安装对比并记录；
+      工具前缀按真实安装验证。
+
+验收：至少一个真实宿主完整端到端；所有四个宿主的入口形状与失败行为有记录；
+共享 daemon 不因会话数增加而复制引擎。
+
+### M4 — 执行工具与完整化
+
+- [ ] `ctx_execute`：语言/命令到子进程的映射、项目目录、输出上限、默认/最大超时、`file`/`intent` 等语义；
+      杀整个进程树、清理危险环境变量（参考上游 `docs/algorithms.md` 的 sandbox 行为）。
+- [ ] `ctx_batch`：多命令 + 检索一次完成；索引与 `ctx_execute`/`ctx_search` 同源。
+- [ ] 更新 pre-tool 的拒绝提示，指向已实现的 `ctx_execute`；按上下游路径匹配（Bash/PowerShell 等）验证。
+- [ ] 可选：URL 索引、更多语言运行时探测、平台适配；未做能力必须明确报错。
+
+验收：Windows/Linux（至少目标平台）上超时/取消能杀掉子进程树；输出上限与完整索引行为正确；
+不因执行工具阻塞 daemon 的其他请求。
+
+### M5 — 兼容收尾、硬化与发布
+
+- [ ] 运维/升级兼容：`setup`/`upgrade` CLI 的同名入口与常用 flags/退出码；`ctx_upgrade` 工具；
+      安装器检测/替换旧 context-mode 宿主条目，处理与上游二进制的命名冲突，不静默覆盖。
+- [ ] 发布物同时提供 `context-moon` 与 `context-mode` 两个入口；`context-mode` 兼容名通过 bare-pipe、
+      `server`/`hook` 的上游调用样例验收。
+- [ ] 发布/分发策略：native 制品为主；如提供 npm/launcher/shim，记录其 bin 名字与消费者如何切换到本项目；
+      不假装能拦截第三方写死的 `npx context-mode`。
+- [ ] 性能数据：hook p95、daemon idle/多会话内存、大输出索引耗时；记录在仓库。
+- [ ] 打包/校验/安装文档；版本与 schema 兼容声明；许可证/参考署名说明。
+- [ ] 回归套件全绿；更新文档中的状态和已知限制；清理实验代码。
+
+## 4. 测试与验收矩阵
+
+| 类别 | 必须覆盖 |
+|---|---|
+| 单元 | projectKey、分块不丢字符、FTS 写入/删除一致性、状态块确定性、阈值边界 |
+| 兼容 | 上游样本库打开；我们写入→上游 reader；上游写入→我们读取；schema 版本拒绝；project 目录一致 |
+| 替代兼容 | 双名调用一致；bare-pipe/server/mcp/hook 的上游参数形状；`--agent`；MCP server 名与 9 个工具名/顺序；`CONTEXT_MODE_DATA_DIR`；宿主插件/工具前缀对照 |
+| 集成 | temp 数据根启动 daemon；hook payload fixtures；工具 RPC/MCP；自动启动/重启 |
+| 并发 | 多会话并行 post-hook + 检索 + purge；WAL/busy；无忙等、无锁死；与上游 owner 共存 |
+| 故障 | daemon 不在、超时、DB busy/corrupt、只读/权限错误：hook 放行、工具报错、不丢原文 |
+| 宿主契约 | Claude/Codex/Pi/DSH 录制 payload 的响应形状、超时单位、身份字段、工具前缀 |
+| 安全 | 数据/端点权限；日志不含秘密/全文；不监听外网；子进程环境清理；进程树终止 |
+
+测试原则：
+
+- 兼容性测试要有一份**上游生成的 `context.db` fixture**；不要只测自己建的表。
+- hooks 的失败注入是必需的，不是可选；每个失败路径都要断言 allow 且原结果不变。
+- 端到端测试不能依赖模型调用；用宿主 payload/SDK 模拟或录制 fixtures。
+- 先写数据不变量测试（完整入库后再替换、清除无残留），再优化性能。
+
+## 5. 工程化检查表
+
+实现完成前逐项确认：
+
+- [ ] 常量/默认值/工具名/协议版本只有一个定义来源；宿主入口不重复。
+- [ ] 双名分发与上游 CLI 兼容入口没有复制业务逻辑；`context-mode` 能替代上游运行时调用方式。
+- [ ] 工具处理的输入校验严格；未知字段拒绝；错误可读且可定位。
+- [ ] 所有写操作在事务中；不留下半成品 FTS/source/chunk/event；不 silently drop 数据。
+- [ ] hook 路径始终 fail-open；daemon/协议/超时错误有本地日志。
+- [ ] schema/user_version 检查严格；不删除/覆盖不认识的 DB；不写私有表。
+- [ ] 端点和数据目录权限仅当前用户；无外部网络调用（URL 索引除外，若实现）。
+- [ ] Windows 路径/进程树/锁/句柄语义测试；跨平台不依赖 shell 拼接。
+- [ ] MoonBit 代码遵循仓库工具约定（`moon fmt`、`moon info`、`moon test`）；
+      交付前 `moon test` 通过、接口变化有 `.mbti` 检查。
+- [ ] 参考项目许可证边界：没有复制上游 ELv2 代码/文档文本；文档只记录必要的行为/数据契约。
+- [ ] 若改动本目录的边界/契约，同步更新相关文档和测试。
+
+## 6. 实现前需要先验证/决定的事项
+
+这些不是“待讨论到停工”，而是实现开始时先做小验证；括号内是默认方向：
+
+1. **SQLite 绑定**：选 MoonBit 原生绑定还是 vendored amalgamation；必须支持 FTS5、事务、WAL、参数绑定。
+   （先跑 `moonbitstack/moonsqlite`、`moonbit-community/sqlite3.mbt` 等候选；不行就 vendored 并走 C FFI。）
+2. **构建目标**：`moon.mod` 改为 native；确认本机 Windows 工具链与打包路径。
+3. **共享 schema 基线**：按 STORAGE 的 v12 开始；如果上游在实现期间升级 schema，先更新基线文档和 fixture。
+4. **DSH 工具身份**：Claude/Codex 的 MCP 工具调用未必直接携带 session；实现时用真实宿主验证
+   `_meta`/桥绑定/上下文来源，找不到就只允许 project 范围，禁止猜最近会话。
+5. **上游 owner/cleanup 共存**：实现 M1/M2 时读参考的 `owners/cleanup` 行为，确定本 daemon 的兼容标记；
+   在测试里断言活跃项目不会被任一方误清。
+6. **MCP HTTP**：默认不做；用薄 stdio 桥和进程内客户端先跑起来。只有测到桥的内存/延迟不可接受，
+   或宿主只能 HTTP 直连时，才在后续加入 daemon 本机 HTTP MCP（需要认证与并发会话身份）。
+7. **执行工具**：先支持 shell/PowerShell（Windows 优先），其余语言按实际运行时探测；未支持的返回清晰错误。
+8. **自动清理**：v1 只做显式 purge；若后续需要 TTL/容量清理，必须先和上游 cleanup 语义对齐。
+9. **发行与 npm 名称**：决定 native 发行物 + PATH 别名是否足够，还是额外提供 npm launcher/shim；
+   确认安装器如何处理现有 `context-mode` 命令冲突；外部项目写死的 `npx context-mode` 不在控制范围。
+10. **上游其余宿主**：CLI 对未知/不支持的 `--agent`/platform 按 fail-open/兼容规则处理；
+    是否扩展 Gemini/Qwen/Copilot 等适配器由后续需求决定，不阻塞四个一等宿主。
+
+## 7. 跨仓库边界提醒
+
+- 本仓库不实现 DSH 插件，不写 `~/.dsh` 下的宿主配置文件（除非宿主接入包自己的安装步骤明确负责）。
+- 本仓库不写 forge 的 digest/claim/history，不 import forge SDK。
+- DSH 适配器的改动与测试在 `dsh-context-enhance`；本仓库只提供稳定的 RPC 契约和引擎。

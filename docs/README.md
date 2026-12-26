@@ -1,0 +1,57 @@
+# context-moon 文档
+
+> **状态（2026-12-26）：设计文档阶段。** 本仓库当前只有 MoonBit 模板，尚未开始实现。
+> 实现阶段以本目录为入口；代码、测试和宿主接入包按这些文档落地。
+
+## 一句话目标
+
+用 **MoonBit 原生实现**做 Context Mode 的**完整替代（drop-in replacement）**：
+**每个用户共享一个实例**，同时支持 **`context-moon` 与 `context-mode`** 两种调用名；
+沿用 Context Mode 的外部设计（数据目录、`context.db`/schema、工具名、MCP server 名、CLI 约定），
+让 Claude Code、Codex、Pi、DSH 按各自原生方式接入，不再需要每会话一套 Node 运行时和 MCP 服务。
+
+## 文档地图与阅读顺序
+
+| 顺序 | 文件 | 内容 |
+|---|---|---|
+| 1 | [REFERENCES.md](REFERENCES.md) | 真实参考项目、上游关键文档/代码入口、MoonBit 依赖资料、许可证提醒 |
+| 2 | [GOALS.md](GOALS.md) | 主要目标、成功标准、非目标、简单与工程化的边界 |
+| 3 | [COMPATIBILITY.md](COMPATIBILITY.md) | 完整替代 Context Mode 的兼容面：两个调用名、CLI、MCP/工具、插件身份、兼容边界 |
+| 4 | [ARCHITECTURE.md](ARCHITECTURE.md) | 总体架构、共享 daemon、请求流、并发/故障/安全、原生形态 |
+| 5 | [STORAGE.md](STORAGE.md) | `~/.context-mode` 数据兼容、SQLite schema 基线、索引/检索、journal、清理 |
+| 6 | [CONTRACTS.md](CONTRACTS.md) | 工具面、CLI、本机 RPC、身份、阈值常量、失败与版本约定 |
+| 7 | [HOSTS.md](HOSTS.md) | Claude Code / Codex / Pi / DSH 的接入方式与各自边界 |
+| 8 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | 里程碑、交付顺序、测试与验收、工程化检查表、实现前的验证项 |
+
+只想快速找回约定时，先看本页「已定结论」和 [CONTRACTS.md](CONTRACTS.md)。
+
+## 已定结论（实现时不要重新发明）
+
+- **产品定位**：Context Mode 的直接替代，不是只能并排运行的新插件；外部调用面、数据面和宿主身份对齐，
+  内部完全独立实现。兼容范围见 [COMPATIBILITY.md](COMPATIBILITY.md)。
+- **两个名字**：`context-moon` 与 `context-mode` 指向同一实现、行为一致；MCP server 名、工具名、
+  数据目录仍用 `context-mode` / `ctx_*` / `~/.context-mode`。
+- **语言与形态**：引擎用 MoonBit 写成**原生可执行文件**；v1 不做 WASM 引擎，不依赖 Node 运行时。
+- **共享实例**：每个操作系统用户一个 `context-moon` daemon；引擎内不保存会话私有状态，
+  会话状态全部落在共享数据库中。宿主侧只留薄入口；必要时才保留一个极薄的 stdio MCP 桥。
+- **同一份数据**：沿用 `~/.context-mode`，读写上游 Context Mode 的 `projects/<projectKey>/context.db`，
+  使用与上游兼容的 schema（当前基线 v12）。不是另起一个数据库，也不改写上游数据格式。
+- **外部设计沿用上游**：数据格式、环境变量（如 `CONTEXT_MODE_DATA_DIR`）、工具面（9 个 `ctx_*`）、
+  MCP server 名、运行时 CLI 形态与宿主插件身份都按上游对齐；新增的内部实现细节不外泄成新的调用方式。
+- **宿主**：Claude Code、Codex、Pi、DSH 都是一等支持。前三个按宿主原生插件/hook 机制接线；
+  DSH 的适配插件放在 `dsh-context-enhance` 仓库，通过本机 RPC 调共享 daemon。
+  不建通用的「万能适配器框架」。
+- **不抢别的层**：会话历史压缩、记忆提取/召回/注入属于 `dsh-context-forge`；
+  本项目只做 Context Mode 自己的工具输出拦截、索引、检索、journal 和压缩后状态提示。
+- **参考不是拷贝**：上游 Context Mode 是行为与数据兼容参考，许可证是 ELv2；
+  本仓库是 Apache-2.0，实现要独立编写，不能直接复制上游代码或文档文本。
+- **替代边界**：安装后的运行面/数据面/插件身份由我们接管；npm 包名 `context-mode` 的注册表归属、
+  第三方硬编码的 `npx context-mode` 下载源、上游源码内部路径不由本项目控制，需要调用方改用我们的发布物
+  或安装层别名（见 [COMPATIBILITY.md](COMPATIBILITY.md)）。
+
+## 文档的权威性
+
+1. 实现必须遵循本目录；文档与实现冲突时，先修文档（或记录决定），再改代码。
+2. `docs/REFERENCES.md` 指向的上游仓库/资料只作参考；上游的变化不代表本项目自动跟进，
+   数据兼容基线以 [STORAGE.md](STORAGE.md) 写明的版本为准。
+3. 当前目录里的 `moon.mod`、模板文件是初始脚手架；它们的调整属于实现阶段，本阶段不改代码。
