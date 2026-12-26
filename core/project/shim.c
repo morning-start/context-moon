@@ -123,6 +123,8 @@ moonbit_bytes_t cm_project_realpath(moonbit_bytes_t path) {
   moonbit_bytes_t out = cm_wide_to_bytes(final);
   free(alloc);
   return out;
+}
+
 MOONBIT_FFI_EXPORT
 int32_t cm_project_path_kind(moonbit_bytes_t path) {
   char *p = cm_to_cstr(path);
@@ -145,6 +147,16 @@ int32_t cm_project_path_kind(moonbit_bytes_t path) {
   CloseHandle(h);
   return kind;
 }
+
+MOONBIT_FFI_EXPORT
+moonbit_bytes_t cm_project_read_file(moonbit_bytes_t path) {
+  char *p = cm_to_cstr(path);
+  if (p == NULL) return cm_empty_bytes();
+  wchar_t *wp = cm_utf8_to_wide(p);
+  free(p);
+  if (wp == NULL) return cm_empty_bytes();
+  HANDLE h = CreateFileW(wp, GENERIC_READ,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                          NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
   free(wp);
   if (h == INVALID_HANDLE_VALUE) return cm_empty_bytes();
