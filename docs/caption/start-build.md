@@ -9,12 +9,14 @@
 ## Plan
 - [x] 1. 把模板切到 native 目标并验证最小可执行文件 — gate: `moon.mod` 为 `preferred_target = "native"`，`moon build --target native` 退出 0 且产出 exe
 - [x] 2. 选定并跑通内嵌 SQLite + FTS5 绑定（倾向 `moonbitstack/moonsqlite`，不满足则 vendored amalgamation + C FFI，记录取舍）— gate: spike 程序退出 0，打印 sqlite 版本并证明 FTS5 porter/trigram/fts5vocab、WAL、busy_timeout、事务、参数绑定全通过 | deps: 1
-- [ ] 3. 用上游 context-mode 生成/固化 schema v12 样本库并验证双向读写 — gate: 样本 `user_version=12`；我们的读取程序读出 events/sources/chunks；我们的写入经上游 reader（或上游 CLI/内部查询）读回；`PRAGMA integrity_check` ok | deps: 2
-- [ ] 4. 跑通当前用户级本机 IPC（Windows 命名管道）+ 单实例 + 并发连接 — gate: 两个并发客户端均收到正确响应；第二个 daemon 启动被单实例锁拒绝；退出后锁/端点可清理 | deps: 1
+- [x] 3. 用上游 context-mode 生成/固化 schema v12 样本库并验证双向读写 — gate: 样本 `user_version=12`；我们的读取程序读出 events/sources/chunks；我们的写入经上游 reader（或上游 CLI/内部查询）读回；`PRAGMA integrity_check` ok | deps: 2
+- [ ] 4. 跑通当前用户级本机 IPC（Windows 命名管道）+ 单实例 + 并发连接 — gate: 两个并发客户端均收到正确响应；第二个 daemon 启动被单实例锁拒绝；退出后锁/端点可清理 | deps: 1 | owner: ipc-spike
 - [ ] 5. 固化 M0 结论并更新文档、提交 — gate: 新增 M0 笔记（选型、命令、输出、未决项）并勾选 IMPLEMENTATION M0；`moon check`/`moon test` 通过；commit 完成 | deps: 2,3,4
 
 ## Dispatch
-（尚未派发；待批准后按计划决定是否成波。）
+| item | owner | write scope | wave | gate |
+|---|---|---|---|---|
+| 4 | ipc-spike | `spike/ipc_probe/**`（仅此目录） | 1 | 两个并发客户端收到正确响应；第二个服务启动被单实例锁拒绝；退出后端点/锁可清理 |
 
 ## 1. 调查现状与工具链
 - Saw: 仓库只有 MoonBit 模板 + 设计文档（最新提交 `5e90818`）；[IMPLEMENTATION.md] 的 M0 有 6 个验收点；`moon 0.1.20261029`、`moon build --target native` 已在本机通过并产出 `main.exe`；PATH 中没有 `cl`/`gcc`/`clang`/`sqlite3`/`python`，有 `node v26.13.1`、`npx`、`git`；`~/.moon/registry` 可见 `moonbitstack/moonsqlite 0.4.2`（vendored amalgamation on native）、`moonbit-community/sqlite3 0.2.5`、`mizchi/sqlite 0.3.1` 等候选；npm `_npx` 缓存中有上游 `context-mode@2.2.24`（含 `cli.mjs`、`fixtures/`）可作为生成样本库的来源。
@@ -41,4 +43,10 @@
 - Decided: 按 IMPLEMENTATION.md 的备选路线走 **vendored SQLite amalgamation + 自写最小 C FFI**；把 `moonbit-community/sqlite3` 里的 SQLite 3.49.1 公有领域 amalgamation 复制到 `core/sqlite/`，用 `amalgamation.c` 以 `SQLITE_ENABLE_FTS5` 编译，`shim.c` 提供最小 native FFI，MoonBit 侧 `sqlite.mbt` 做薄封装；不依赖 moonbase/moondb。
 - Did: 新增 `core/sqlite/{sqlite3.c,sqlite3.h,amalgamation.c,shim.c,sqlite.mbt,moon.pkg,README.md}`；新增 probe `spike/sqlite_probe/{main.mbt,moon.pkg}`；`moon.mod` 移除临时第三方依赖；删除旧 `spike/sqlite`。
 - Evidence: `moon run --target native spike/sqlite_probe -- _build/spike-sqlite.db` 退出 0，输出：`sqlite_version=3.49.1`、`PASS fts5_porter_unicode61`、`PASS fts5_trigram`、`PASS fts5vocab`、`journal_mode=wal`、`PASS wal`、`PASS busy_timeout`、`PASS user_version`、`PASS tx_rollback`、`PASS tx_commit`、`PASS param_binding`、`SPIKE_OK`。
+- Outcome: done
+## 5. 上游 schema v12 样本库与双向读写
+- Saw: 缓存的上游 `context-mode@2.2.24`（`cli.mjs`）用 `hook --agent claude-code` 可以生成真实 `context.db`：首轮 `SessionStart` 得到 `user_version=12` 与 `chunks`/`chunks_tri`/`chunks_vocab`/`line_units`/`events`/`sources`/`meta` 等表；`UserPromptSubmit` 写入 1 条 prompt 事件；`PostToolUse`（>4KB 的 Bash 输出）自动写入 1 个 source、120 个 chunk、120 个 line_units，并生成 FTS 行。第一次用我们探针执行 `SELECT body FROM chunks_tri WHERE chunks_tri MATCH ?` 失败，原因是 `chunks_tri` 是 contentless FTS5，取不到 `body`；`verify_with_upstream.mjs` 首次也有一个字符串引号语法错误。
+- Decided: 把上游生成的库作为固化 fixture 放到 `tests/fixtures/upstream-v12/context.db`，生成脚本与 `node:sqlite` 读回脚本一起提交；我们的探针在副本上验证：读上游行、FTS、写入 event/source/chunk/chunks_tri/line_unit、事务提交、integrity_check，再由 `node:sqlite`（上游使用的同一 SQLite 引擎）读回我们的行。
+- Did: 新增 `tests/fixtures/upstream-v12/context.db`（233472 bytes，生成于 2026-12-26）、`tests/fixtures/make_upstream_fixture.mjs`、`tests/fixtures/verify_with_upstream.mjs`、`spike/schema_probe/{main.mbt,moon.pkg}`；修正 trigram 断言为 `count(*)`，修正读回脚本引号；清理临时 `spike/upstream-data` 与检查脚本。
+- Evidence: `moon run --target native spike/schema_probe -- _build/schema-probe/context.db` 退出 0：`PASS user_version_12`、`PASS read_upstream_events`、`PASS read_upstream_prompt`、`PASS read_upstream_sources`、`PASS read_upstream_chunks`、`PASS fts_query_upstream_chunks`、`PASS fts_trigram_upstream_chunks`、`PASS own_event_written`、`PASS own_source_written`、`PASS own_chunk_fts_written`、`PASS integrity_check_ok`、`SCHEMA_OK`。`node tests/fixtures/verify_with_upstream.mjs _build/schema-probe/context.db` 退出 0，输出 `UPSTREAM_READER_OK`，其中 `PASS our_event_readable`/`our_source_readable`/`our_chunk_fts_readable`/`our_chunks_tri_readable`/`our_line_unit_readable`。
 - Outcome: done

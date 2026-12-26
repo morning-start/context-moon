@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/core/sqlite"
+
+// Values
+
+// Errors
+pub suberror SqliteError {
+  SqliteError(String)
+}
+
+// Types and methods
+pub struct Db {
+  // private fields
+}
+pub fn Db::busy_timeout(Self, Int32) -> Unit
+pub fn Db::changes(Self) -> Int32
+pub fn Db::close(Self) -> Unit raise SqliteError
+pub fn Db::exec(Self, String) -> Unit raise SqliteError
+pub fn Db::open(String) -> Self raise SqliteError
+pub fn Db::prepare(Self, String) -> Stmt raise SqliteError
+
+pub struct Stmt {
+  // private fields
+}
+pub fn Stmt::bind_int(Self, Int32, Int64) -> Unit raise SqliteError
+pub fn Stmt::bind_text(Self, Int32, String) -> Unit raise SqliteError
+pub fn Stmt::column_count(Self) -> Int32
+pub fn Stmt::column_int(Self, Int32) -> Int64
+pub fn Stmt::column_text(Self, Int32) -> String
+pub fn Stmt::finalize(Self) -> Unit
+pub fn Stmt::step(Self) -> Bool raise SqliteError
+
+// Type aliases
+
+// Traits
