@@ -1,0 +1,10 @@
+import { DatabaseSync } from 'node:sqlite';
+const db = new DatabaseSync(process.argv[2], { readOnly: true });
+let bad = 0; const check = (c,n) => { console.log((c?'PASS ':'FAIL ')+n); if(!c) bad++; };
+const one = (sql, ...p) => db.prepare(sql).get(...p);
+check(one("SELECT count(*) c FROM events WHERE session_id='tool-session-a' AND kind='prompt' AND body LIKE '%m3 tools resume probe%'").c === 1, 'tools_prompt_event');
+check(one("SELECT count(*) c FROM sources WHERE label='tool-probe-a'").c === 0, 'tools_purged_source');
+check(one("SELECT count(*) c FROM chunks WHERE chunks MATCH 'm3tooltoken'").c === 0, 'tools_purged_chunks');
+check(one("SELECT count(*) c FROM line_units WHERE line_units MATCH 'm3tooltoken'").c === 0, 'tools_purged_lines');
+check(one('PRAGMA integrity_check').integrity_check === 'ok', 'tools_integrity');
+db.close(); if (bad) process.exit(1); console.log('M3_TOOLS_DB_OK');

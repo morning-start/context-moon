@@ -27,6 +27,7 @@
 | `SessionStart` 的 resume hint 每 session 只出现一次 | 已改 `session.start` 用 meta 标记只发一次；gate 复跑校验 |
 | `PostToolUse` 的 `cmd`/`edit`/`index` Journal 分类、key/path | `Bash`/`PowerShell` 写 `cmd`（canonical command key），`Edit`/`Write` 写 `edit`（path），替换后的 clean 非 shell 调用写 `index`（body 为空）；replay gate 覆盖 |
 | 大输出替换先按 intent 做 BM25 选片段 | 已用 `line_units` 的 BM25 选整行，选择部分预算 `replace_return_bytes=96`，保留 pointer footer；全文仍先完整索引 |
+| 六个 `ctx_*` 工具在真实 DSH/MCP/Pi 路径的调用与 scope/purge | 真实 DSH 沙盒已实际调用 6 个工具并验证 session 隔离、source purge 后 FTS 无残留；新增 `tests/m3-tools.ps1` 覆盖 CLI/MCP 工具桥、scope、resume、stats、doctor、purge |
 | 未知/未实现 agent id 必须 fail-open | 已改 `hook --agent <unknown>` 直接无输出；gate 校验 |
 | 无关工具/小输出不输出 patch；失败事件不替换 | 现有 gate 与实现已覆盖（Codex/Claude/Pi/DSH） |
 | 官方 Claude 2.1.283 / Codex 0.156.1 的真实 payload 字段形状 | 新增 `tests/m3-upstream-replay.ps1` + 自建 `tests/fixtures/official/**`；覆盖 allow/deny/replace/无 replace、SessionStart hint once、unknown agent、失败行 |
@@ -42,6 +43,6 @@
 
 1. **Host payload replay**（本轮已完成）：新增 `tests/m3-upstream-replay.ps1`；用自建 fixture 复刻 Claude 2.1.283 / Codex 0.156.1 字段形状，覆盖 allow/deny/replace/无 replace、failure、hint-once、unknown-agent。
 2. **Journal 语义**（本轮完成可复刻部分）：`toolerr` 的 `key`/`path`/`exit_code`、`cmd` canonical key、`edit` 行与 path、替换后 `index` 行均已完成；`cost`/`decision` 仍未实现（按 `docs/STORAGE.md:118-119` 不伪造）。
-3. **工具面完整性**（下一步）：经 MCP/DSH 沙盒逐一验 `ctx_index/search/resume/stats/purge/doctor` 的 scope、会话隔离和失败路径。
+3. **工具面完整性**（本轮完成）：真实 DSH 沙盒实际调用 `ctx_index/search/resume/stats/purge/doctor` 并验证 scope、会话隔离和 purge 后无残留；`tests/m3-tools.ps1` 覆盖 CLI/MCP 工具桥与同样的 scope/purge 断言。
 4. **宿主配置/安装**：manifest、timeout、matcher、BOM/CRLF、插件启用/禁用；必要时再复刻 setup/doctor。
 5. **未实现功能先不“验证”**：`ctx_execute`/`ctx_batch`/`ctx_upgrade`、DSH 会话生命周期等，等实现后再从官方测试取行为。

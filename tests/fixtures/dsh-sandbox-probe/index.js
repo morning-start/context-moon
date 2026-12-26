@@ -29,6 +29,20 @@ export function apply(ctx) {
         rec({ event: "post-probe", ok: true, results: summarize(post) });
         const search = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-search", name: "ctx_search", arguments: JSON.stringify({ queries: ["dshrealtoken"] }) }] });
         rec({ event: "search-probe", ok: true, results: summarize(search) });
+        const index = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-index", name: "ctx_index", arguments: JSON.stringify({ content: "dshtooltoken shared tool probe context", source: "dsh-tools-probe" }) }] });
+        rec({ event: "index-probe", ok: true, results: summarize(index) });
+        const searchIndex = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-search-index", name: "ctx_search", arguments: JSON.stringify({ queries: ["dshtooltoken"], scope: "session" }) }] });
+        rec({ event: "search-index-probe", ok: true, results: summarize(searchIndex) });
+        const resume = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-resume", name: "ctx_resume", arguments: JSON.stringify({}) }] });
+        rec({ event: "resume-probe", ok: true, results: summarize(resume) });
+        const stats = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-stats", name: "ctx_stats", arguments: JSON.stringify({}) }] });
+        rec({ event: "stats-probe", ok: true, results: summarize(stats) });
+        const doctor = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-doctor", name: "ctx_doctor", arguments: JSON.stringify({}) }] });
+        rec({ event: "doctor-probe", ok: true, results: summarize(doctor) });
+        const purge = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-purge", name: "ctx_purge", arguments: JSON.stringify({ source: "dsh-tools-probe" }) }] });
+        rec({ event: "purge-probe", ok: true, results: summarize(purge) });
+        const after = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-search-after", name: "ctx_search", arguments: JSON.stringify({ queries: ["dshtooltoken"], scope: "session" }) }] });
+        rec({ event: "search-after-purge-probe", ok: true, results: summarize(after) });
       } catch (err) { rec({ event: "batch-probe", ok: false, error: String(err) }); }
     });
     if (typeof off === "function") offs.push(off);

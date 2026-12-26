@@ -50,5 +50,19 @@ $post = ($records | Where-Object { $_.event -eq 'post-probe' } | Select-Object -
 Check ($post.text -match 'indexed as') 'sandbox DSH post hook replaces large text result'
 $search = ($records | Where-Object { $_.event -eq 'search-probe' } | Select-Object -First 1).results | Select-Object -First 1
 Check ($search.text -match 'dshrealtoken') 'sandbox DSH ctx_search finds indexed content'
+$index = ($records | Where-Object { $_.event -eq 'index-probe' } | Select-Object -First 1).results | Select-Object -First 1
+Check ($index.text -match 'Indexed "dsh-tools-probe"') 'sandbox DSH ctx_index indexes content'
+$searchIndex = ($records | Where-Object { $_.event -eq 'search-index-probe' } | Select-Object -First 1).results | Select-Object -First 1
+Check ($searchIndex.text -match 'dshtooltoken') 'sandbox DSH ctx_search finds indexed ctx_index content'
+$resume = ($records | Where-Object { $_.event -eq 'resume-probe' } | Select-Object -First 1).results | Select-Object -First 1
+Check ($resume.text -match 'No events|Recent events') 'sandbox DSH ctx_resume runs'
+$stats = ($records | Where-Object { $_.event -eq 'stats-probe' } | Select-Object -First 1).results | Select-Object -First 1
+Check ($stats.text -match 'context-moon stats') 'sandbox DSH ctx_stats runs'
+$doctor = ($records | Where-Object { $_.event -eq 'doctor-probe' } | Select-Object -First 1).results | Select-Object -First 1
+Check ($doctor.text -match 'result = OK') 'sandbox DSH ctx_doctor runs'
+$purge = ($records | Where-Object { $_.event -eq 'purge-probe' } | Select-Object -First 1).results | Select-Object -First 1
+Check ($purge.text -match 'purged \[source=dsh-tools-probe\]') 'sandbox DSH ctx_purge removes source'
+$after = ($records | Where-Object { $_.event -eq 'search-after-purge-probe' } | Select-Object -First 1).results | Select-Object -First 1
+Check ($after.text -match 'No matches in scope session for: dshtooltoken') 'sandbox DSH ctx_purge removes FTS hits'
 & $rpc shutdown *> $null
 Write-Output 'M3_DSH_SANDBOX_OK'
