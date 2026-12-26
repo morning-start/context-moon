@@ -13,14 +13,14 @@
 - [x] 4. 跑通当前用户级本机 IPC（Windows 命名管道）+ 单实例 + 并发连接 — gate: 两个并发客户端均收到正确响应；第二个 daemon 启动被单实例锁拒绝；退出后锁/端点可清理 | deps: 1
 - [x] 5. 从空库按上游 DDL 建到 schema v12，并加 `core/store` 初始化接口 — gate: 新建空库后 `user_version=12`、必需表齐全、`integrity_check=ok`，能写入并读回 event/source/chunk | deps: 2
 - [x] 6. SQLite 跨进程并发写不损坏 — gate: 两个进程各写 N 行均成功、总数=2N、`integrity_check=ok` | deps: 5
-- [ ] 7. 双名入口 `context-moon` / `context-mode` 启动到同一实现 — gate: 两个可执行名运行均 exit 0 且 `--version`/`--help` 行为一致 | deps: 1 | owner: cli-entry
+- [x] 7. 双名入口 `context-moon` / `context-mode` 启动到同一实现 — gate: 两个可执行名运行均 exit 0 且 `--version`/`--help` 行为一致 | deps: 1
 - [ ] 8. 固化 M0 结论并更新文档 — gate: 新增 `docs/M0-FINDINGS.md`、勾选 IMPLEMENTATION M0、`moon check`/`moon test` 通过、commit 完成 | deps: 3,4,5,6,7
 
 ## Dispatch
 | item | owner | write scope | wave | gate |
 |---|---|---|---|---|
 | 4 | ipc-spike | `spike/ipc_probe/**`（仅此目录） | 1 | 两个并发客户端收到正确响应；第二个服务启动被单实例锁拒绝；退出后端点/锁可清理（已收集，entry 6） |
-| 7 | cli-entry | `cmd/context-moon/**`（仅此目录） | 2 | 两个可执行名 run 均 exit 0 且 `--version`/`--help` 一致 |
+| 7 | cli-entry | `cmd/context-moon/**`（仅此目录） | 2 | 两个可执行名 run 均 exit 0 且 `--version`/`--help` 一致（已收集，entry 10） |
 
 ## 1. 调查现状与工具链
 - Saw: 仓库只有 MoonBit 模板 + 设计文档（最新提交 `5e90818`）；[IMPLEMENTATION.md] 的 M0 有 6 个验收点；`moon 0.1.20261029`、`moon build --target native` 已在本机通过并产出 `main.exe`；PATH 中没有 `cl`/`gcc`/`clang`/`sqlite3`/`python`，有 `node v26.13.1`、`npx`、`git`；`~/.moon/registry` 可见 `moonbitstack/moonsqlite 0.4.2`（vendored amalgamation on native）、`moonbit-community/sqlite3 0.2.5`、`mizchi/sqlite 0.3.1` 等候选；npm `_npx` 缓存中有上游 `context-mode@2.2.24`（含 `cli.mjs`、`fixtures/`）可作为生成样本库的来源。
@@ -77,4 +77,10 @@
 - Decided: 保留真实的并发验证（两个 writer 各 80 个独立事务 + 一个 reader 持续 2000 次读取），去掉短暂的 WAL 文件存在性断言；并发正确性以两个 worker 均成功、reader 读取不报错且计数不倒退、最终行数=160、`integrity_check=ok` 为准。
 - Did: 新增 `spike/concurrent_probe/{moon.pkg,main.mbt,gate.ps1}`；`main` 支持 init/worker/reader/verify；修正 gate 的路径、退出码缓存和 WAL 断言。
 - Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File spike\concurrent_probe\gate.ps1` 退出 0：`workerA exit=0 WORKER_OK session=A count=80`、`workerB exit=0 WORKER_OK session=B count=80`、`reader exit=0 READER_OK reads=2000 last_count=5`、`PASS total_rows=160`、`PASS integrity_check_ok`、`VERIFY_OK`、`CONCURRENCY_GATE_OK`。
+- Outcome: done
+## 10. 双名入口验证（子代理 cli-entry）
+- Saw: 子代理在 `cmd/context-moon/**` 建了最小 CLI：`parse_args`/`help_text`/`version_text`/`executable_name`/`evaluate`，`main` 只做薄入口；支持 `--version|-v|version`、`--help|-h|help`、`--invoked-name`（诊断）、未知参数 exit 2；8 个白盒测试。gate 把构建出的 `context-moon.exe` 复制为同目录的 `context-mode.exe`（同一二进制、SHA-256 相同），两名字的输出/退出码逐字节一致；`@env.args()[0]` 实测可拿到调用名。
+- Decided: 接受 M0 的双名方式 = **同一二进制 + 文件副本别名**（不是两套实现、不是硬链接）；生产安装别名/包装器、PATH 切换与冲突处理留给 M5。`--invoked-name` 只作诊断，不进入 help，避免两个名字输出不一致；后续按 `argv[0]` 分派的接入点已留在 `executable_name`。
+- Did: 子代理写入 `cmd/context-moon/{moon.pkg,main.mbt,cli.mbt,cli_wbtest.mbt,gate.ps1,README.md,pkg.generated.mbti}`；我在合并树上独立跑 gate 与 `moon test cmd/context-moon --target native`。
+- Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File cmd\context-moon\gate.ps1` → gate exit=0，末行 `GATE_OK dual-name version=context-moon 0.1.0 sha256=D0F68BBF88ABF5091F8F0C60DC8F99559F4829937AE0D401AE99D59BD8568623`；`context-mode.exe --version` → `context-moon 0.1.0`，exit 0；`moon test cmd/context-moon --target native` → `Total tests: 8, passed: 8, failed: 0.`。
 - Outcome: done

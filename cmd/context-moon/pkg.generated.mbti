@@ -1,0 +1,15 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/cmd/context-moon"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Command
+
+type Outcome
+
+// Type aliases
+
+// Traits
