@@ -18,7 +18,7 @@ check(!/dsh-context-enhance/.test(readFileSync("hosts/dsh/index.js", "utf8")), "
 check(existsSync("hosts/dsh/icon.svg") && readFileSync("hosts/dsh/icon.svg", "utf8").includes("<svg"), "dsh icon present");
 
 const mod = await import(pathToFileURL(process.cwd() + "/hosts/dsh/index.js").href);
-check(mod.name === "dsh-context-moon" && Array.isArray(mod.inject) && mod.inject.includes("tools") && mod.inject.includes("workingDirectory"), "dsh plugin export");
+check(mod.name === "dsh-context-moon" && Array.isArray(mod.inject) && mod.inject.includes("tools") && !mod.inject.includes("workingDirectory"), "dsh plugin export");
 
 const handlers = new Map();
 const tools = new Map();
@@ -27,6 +27,7 @@ const ctx = {
   tools: { register(def) { tools.set(def.name, def); return () => { disposerCalls++; }; } },
   on(event, fn) { handlers.set(event, fn); return () => { disposerCalls++; }; },
   workingDirectory: { async ensure() { return process.cwd(); } },
+  get(name) { return name === "workingDirectory" ? this.workingDirectory : undefined; },
 };
 const cleanup = mod.apply(ctx);
 check(typeof cleanup === "function", "dsh apply returns cleanup");

@@ -66,7 +66,7 @@ function runCli(args, input, cwd, signal, timeoutMs) {
 }
 
 async function workingDirectoryOf(ctx, agent, signal) {
-  const wd = ctx.workingDirectory;
+  const wd = typeof ctx.get === "function" ? ctx.get("workingDirectory") : undefined;
   if (!wd || typeof wd.ensure !== "function") throw new Error("DSH workingDirectory service is unavailable");
   const cwd = await wd.ensure(agent, signal);
   if (typeof cwd !== "string" || cwd === "") throw new Error("DSH working directory is unavailable");
@@ -191,7 +191,7 @@ function makeTool(ctx, spec) {
 }
 
 export const name = "dsh-context-moon";
-export const inject = ["tools", "workingDirectory"];
+export const inject = ["tools"];
 
 export function apply(ctx) {
   const disposers = [];

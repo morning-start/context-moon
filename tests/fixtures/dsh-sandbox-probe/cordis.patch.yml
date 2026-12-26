@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-sandbox-probe
+      name: '@local/dsh-sandbox-probe'

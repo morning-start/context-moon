@@ -21,12 +21,19 @@ register an enhance provider, does not read enhance configuration, and does not 
 - DSH 0.3.0-rc.5 or compatible `^0.3.0-rc.5`.
 - `context-moon` (or `context-mode`) native binary on `PATH`, or `CONTEXT_MOON_BIN` pointing to it.
   The plugins call `context-moon hook --agent dsh` and `context-moon tool --agent dsh`.
-- DSH's `tools` and `workingDirectory` services (standard Host profile).
+- DSH's `tools` service; `workingDirectory` is resolved at call time for tools and hooks (standard Host profile
+  provides it). The plugin itself only requires `tools` to activate.
 
 ## Install
 
 Install this directory as a local DSH bundle from **Plugins → Add plugin**, or with the bundle
 installer for the current profile. The bundle patch inserts only one row: `context-moon`.
+
+## Sandbox test
+
+`tests/m3-dsh-sandbox.ps1` starts an isolated DSH home + shipped `headless` profile (under `_build`),
+installs this bundle and a probe, and verifies activation, the 6 `ctx_*` tools, the pre/post hooks,
+and `ctx_search`. It never modifies the user's DSH profile and uses no model credentials.
 
 ## Behavior and limits
 
