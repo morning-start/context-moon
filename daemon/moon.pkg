@@ -1,0 +1,16 @@
+supported_targets = "native"
+
+options(
+  "native-stub": ["stub.c"],
+)
+
+import {
+  "morning-start/context-moon/core/project" @project,
+  "morning-start/context-moon/core/store" @store,
+  "morning-start/context-moon/core/index" @index,
+  "morning-start/context-moon/core/tools" @tools,
+  "morning-start/context-moon/core/ipc" @ipc,
+  "moonbitlang/core/env" @env,
+  "moonbitlang/core/json" @json,
+  "moonbitlang/core/encoding/utf8" @utf8,
+}

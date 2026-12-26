@@ -1,0 +1,23 @@
+// Verify the M1 hook + MCP scenario rows with node:sqlite.
+import { DatabaseSync } from 'node:sqlite';
+const db = new DatabaseSync(process.argv[2], { readOnly: true });
+let bad = 0;
+const check = (c, n) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) bad++; };
+const one = (sql, ...p) => db.prepare(sql).get(...p);
+check(one('PRAGMA user_version').user_version === 12, 'user_version_12');
+check(one("SELECT count(*) c FROM sources WHERE label = 'mcp:probe'").c === 1, 'mcp_source_present');
+check(one("SELECT count(*) c FROM chunks WHERE session_id = 'mcp-session'").c === 2, 'mcp_chunks');
+const src = one("SELECT * FROM sources WHERE label LIKE 'context-moon:post:Bash:%'");
+check(!!src, 'hook_post_source_present');
+check(!!src && src.session_id === 'hook-session' && src.chunk_count === 120, 'hook_post_source_counts');
+check(one("SELECT count(*) c FROM events WHERE session_id = 'hook-session' AND kind = 'cmd' AND tool = 'Bash'").c === 1, 'hook_cmd_event');
+const ev = one("SELECT * FROM events WHERE session_id = 'hook-session' AND kind = 'cmd'");
+check(!!ev && String(ev.body).includes('portermarker') && ev.bytes > 4096, 'hook_event_body_kept');
+check(one("SELECT count(*) c FROM chunks WHERE session_id = 'hook-session'").c === 120, 'hook_chunks');
+check(one("SELECT count(*) c FROM line_units WHERE session_id = 'hook-session'").c === 120, 'hook_line_units');
+check(one("SELECT count(*) c FROM chunks_tri").c >= 122, 'chunks_tri_rows');
+check(one("SELECT count(*) c FROM chunks WHERE chunks MATCH 'portermarker' AND session_id = 'hook-session'").c === 120, 'hook_fts_match');
+check(one('PRAGMA integrity_check').integrity_check === 'ok', 'integrity_check_ok');
+db.close();
+if (bad) process.exit(1);
+console.log('M1_DB_OK');

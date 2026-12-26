@@ -10,10 +10,10 @@
 - [x] 1. `core/project`：git common dir / worktree / projectKey（SHA-256 + realpath），非 git 回退 — gate: 本仓库 projectKey=5cda1540e92d2396，worktree=E:/Workplace/AI/context-moon；非 git 临时目录用例通过 | deps: 无 (entry 4)
 - [x] 2. `core/index`：按行分块写入 sources/chunks/chunks_tri/line_units（事务、FTS、snippet 检索）— gate: probe 写入后 FTS 命中、行数与 spans 一致、`integrity_check=ok`、node:sqlite 读回 | deps: 无（实测不依赖 project，原 deps:1 撤销） (entry 3)
 - [x] 3. 传输层产品化：Windows 命名管道 RPC 服务/客户端（含单实例、长度安全、优雅关闭、自动拉起所需 spawn）+ 数据目录/端点路径约定 — gate: daemon/client 最小往返测试通过，单实例拒绝，重启清理 | deps: 1 (entry 5)
-- [ ] 4. daemon + RPC v1：`health`、`hook.post`、`tool.call` 路由，日志、错误语义、自动启动握手 — gate: 通过 CLI 启动 daemon 后 RPC 三操作均返回正确响应，daemon 重启后数据仍在 | deps: 3
-- [ ] 5. `core/tools`：`ctx_index`（content/path）、`ctx_search`（queries/scope）、`ctx_resume(seq)` — gate: 三个工具经 `tool.call` 与 MCP 都可用；session 隔离测试通过 | deps: 2,4
-- [ ] 6. CLI 兼容入口：双名保留；`server|mcp` MCP stdio 握手 + `tools/list`/`tools/call`；`hook --agent claude-code`（录制 PostToolUse fixture）— gate: MCP 握手与工具调用通过；fixture hook 返回替换结果且原文可检索 | deps: 4,5
-- [ ] 7. 失败路径与验收：hook fail-open（daemon 不可用/写入失败返回原结果）、工具错误、`moon test` 覆盖 — gate: 两类失败注入均不改原结果；测试全绿 | deps: 5,6
+- [x] 4. daemon + RPC v1：`health`、`hook.post`、`tool.call` 路由，日志、错误语义、自动启动握手 — gate: 通过 CLI 启动 daemon 后 RPC 三操作均返回正确响应，daemon 重启后数据仍在 | deps: 3
+- [x] 5. `core/tools`：`ctx_index`（content/path）、`ctx_search`（queries/scope）、`ctx_resume(seq)` — gate: 三个工具经 `tool.call` 与 MCP 都可用；session 隔离测试通过 | deps: 2,4
+- [x] 6. CLI 兼容入口：双名保留；`server|mcp` MCP stdio 握手 + `tools/list`/`tools/call`；`hook --agent claude-code`（录制 PostToolUse fixture）— gate: MCP 握手与工具调用通过；fixture hook 返回替换结果且原文可检索 | deps: 4,5
+- [x] 7. 失败路径与验收：hook fail-open（daemon 不可用/写入失败返回原结果）、工具错误、`moon test` 覆盖 — gate: 两类失败注入均不改原结果；测试全绿 | deps: 5,6
 - [ ] 8. M1 文档与提交 — gate: 更新 IMPLEMENTATION M1 勾选与 `docs/M1-FINDINGS.md`，`moon check`/`moon test` 通过，commit 完成 | deps: 1,2,3,4,5,6,7
 
 ## Dispatch
@@ -60,4 +60,32 @@
 - Decided: 子代理在跑时不再 `git add -A`；只为自己的文件显式 `git add`。等子代理完成后重跑全仓 check/test，并把修复补进提交。
 - Did: 收集 project-core/ipc-core；在合并树重跑 `moon check`/`moon test`/`ipc_core_probe/gate.ps1`；把 `core/project/shim.c` 修复与 `core/index/pkg.generated.mbti` 重新生成的结果一并提交。
 - Evidence: `git status --short` 只余 `M core/index/pkg.generated.mbti`、`M core/project/shim.c`；`moon test --target native` → 30/30；`GATE_OK (key=core-gate-32088)`。
+- Outcome: done
+
+## 7. daemon + RPC v1（health / hook.post / tool.call）
+- Saw: 新增 `daemon` 包与 CLI 的 `daemon` 子命令；`daemon` 用 `core/ipc` 的 SID 端点与 `Local\` 互斥体做单实例，读 `CONTEXT_MODE_DATA_DIR`/`%USERPROFILE%` 确定数据根，项目库路径用 `core/project.project_key`；支持 `health`、`hook.post`、`tool.call`、`shutdown` 四个 op。`hook.post` 对 >4096 字节文本先 `@index.index_text`（事务）再写 cmd 事件，成功后才返回 replace；索引/事件失败或 store 打开失败返回 allow。`health` 实测返回 `protocol=1`、`schema=12`、`version=0.1.0`。
+- Decided: M1 的 daemon 采用“顺序 accept/一次一个 Conn”的短连接模式（core/ipc 限制），客户端每次请求连接后关闭；未做协议版本拒绝/幂等/并发池，版本比较与并发处理记入未验证/后续。自动拉起放在 CLI 客户端：连接失败 → 读取自身 argv[0] → `spawn_detached(exe, "daemon")` → 5s 内重连；`CONTEXT_MOON_NO_AUTOSTART=1` 仅用于故障注入。
+- Did: 新增 `daemon/{moon.pkg,daemon.mbt,stub.c}`；`cmd/context-moon` 增加 `daemon` 分支；新增 `spike/rpc_probe`（health/shutdown/raw）。
+- Evidence: `tests/m1-gate.ps1` step 1：`health` 返回 `...protocol:1,schema:12...`；step 2 第二 daemon 被拒（exit 2、`SERVER_REFUSED`）；step 7 `shutdown` 后进程 exit 0；step 7 重启后 `ctx_search` 仍能找回 `portermarker`。`spike/rpc_probe health` 单独输出健康结果。
+- Outcome: done
+
+## 8. core/tools：ctx_index / ctx_search / ctx_resume
+- Saw: `core/tools` 实现三个工具与 `list_tools()` schema：`ctx_index` 支持 content/path/source（path 用 `_wfopen` UTF-8 读文件），`ctx_search` 支持 queries/scope（session/worktree/project），`ctx_resume` 支持 seq 取单条事件、无 seq 返回最近 5 条事件摘要；未知工具/未知参数/错误类型都返回 ToolError。`spike/tools_probe` 全部 PASS：`ctx_index_content`、`ctx_index_path`、`ctx_search_session`、`ctx_search_session_isolation`、`ctx_search_default_worktree`、`ctx_resume_seq`、`ctx_resume_summary`、`unknown_argument_rejected`、`unknown_tool_rejected`、`integrity_check_ok`。
+- Decided: 工具通过 `store` + 传入的 `(session_id, worktree, agent)` 工作；身份不从工具参数读取。`ctx_resume` 无 seq 只是 M1 的最小摘要，不是 M2 的有界状态块（后者要做确定性评分/整行指针）。
+- Did: 新增 `core/tools/{moon.pkg,tools.mbt,stub.c}` 与 `spike/tools_probe/**`。
+- Evidence: `moon run --target native spike/tools_probe -- ...` 输出 `TOOLS_OK`，10 个 PASS；`tests/m1-gate.ps1` step 3 经 MCP 调用 `ctx_index`/`ctx_search` 成功；`verify_m1_db.mjs` 读回 mcp source/chunks。
+- Outcome: done
+
+## 9. CLI 兼容入口：MCP stdio / bare-pipe / hook
+- Saw: `cmd/context-moon` 增加 `runner.mbt` 与 `stdio_stub.c`：`server|mcp` 走 MCP stdio（initialize、notifications/initialized、tools/list 返回 3 个工具、tools/call 转发 `tool.call`），无参数且 stdin 非 TTY 时走同一 MCP 循环（bare-pipe），`hook --agent claude-code` 读 stdin PostToolUse JSON、提取 tool_response、调用 `hook.post`、按上游形状返回 `hookSpecificOutput.updatedToolOutput.stdout = pointer`（tool_response 无 stdout 时退化为 additionalContext）；短连接 RPC 每次连接后关闭；连接失败时 hook 静默放行。
+- Decided: M1 的 hook 只覆盖 Claude PostToolUse 的 stdout/对象形状；其它事件、PreToolUse、错误输出细分与 DSH 适配留给 M2/M3。MCP `tools/call` 的会话身份来自 `CONTEXT_MOON_SESSION_ID`/`CLAUDE_SESSION_ID` 环境（进程级），不读工具参数；这是 M1 的桥接限制。
+- Did: 新增 `cmd/context-moon/{runner.mbt,stdio_stub.c}`；`main.mbt` 接入 daemon/server/mcp/hook 与 bare-pipe 判断；`moon.pkg` 增加 daemon/tools/ipc/json/utf8 与 native-stub；保留 M0 的 `cli.mbt` 旧命令与 8 个测试。
+- Evidence: `tests/m1-gate.ps1` step 3：MCP 输出包含 3 个工具名与 `Indexed`/`Matches in scope session`/`quillfeather`；step 4 hook 输出包含 `updatedToolOutput`/`indexed as` 且长度 < 2000；单独 bare-pipe 测试（stdin 管道、无参数）返回 `tools/list` JSON；`--version`/`--help` 旧行为未变（M0 gate 仍可用）。
+- Outcome: done
+
+## 10. 失败路径与验收
+- Saw: 用 `tests/m1-gate.ps1` 做失败注入：step 6a 设 `CONTEXT_MOON_NO_AUTOSTART=1` + 独立 key（无 daemon）→ hook exit 0、stdout 为空（放行）；step 6b 在 `_build/m1-gate-fail/projects` 放一个普通文件使项目 dir 无法创建/打开 → hook exit 0、stdout 为空（放行）；step 7 关闭 daemon 再重启后索引仍在。全仓 `moon test --target native` → `Total tests: 30, passed: 30, failed: 0.`。
+- Decided: 把 step 6b 记为“数据库打开/写入失败”的路径（实际注入在项目目录打开阶段，不是事务中途）；事务中途失败的回滚由 `core/index` 的 BEGIN/COMMIT/ROLLBACK 代码保证，未做单独故障注入。工具错误路径由 `spike/tools_probe` 的未知参数/未知工具用例覆盖。
+- Did: 新增 `tests/fixtures/{hook-posttooluse.json,mcp-m1-input.jsonl,mcp-m1-restart.jsonl,verify_m1_db.mjs}` 与 `tests/m1-gate.ps1`；运行 gate 与全量测试。
+- Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File tests\m1-gate.ps1` → 全部 PASS，末行 `M1_GATE_OK`（exit 0）；`moon test --target native` → 30/30。
 - Outcome: done

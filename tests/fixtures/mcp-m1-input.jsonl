@@ -1,0 +1,6 @@
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"m1-gate","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ctx_index","arguments":{"content":"mcp probe quillfeather line one\nsecond line for index","source":"mcp:probe"}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"ctx_search","arguments":{"queries":["quillfeather"],"scope":"session"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"ctx_resume","arguments":{}}}
