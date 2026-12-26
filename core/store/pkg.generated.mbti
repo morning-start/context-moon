@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/core/store"
+
+// Values
+pub const SCHEMA_VERSION : Int32 = 12
+
+// Errors
+pub suberror StoreError {
+  StoreError(String)
+}
+
+// Types and methods
+pub struct Stmt {
+  // private fields
+}
+pub fn Stmt::bind_int(Self, Int32, Int64) -> Unit raise StoreError
+pub fn Stmt::bind_text(Self, Int32, String) -> Unit raise StoreError
+pub fn Stmt::column_int(Self, Int32) -> Int64
+pub fn Stmt::column_text(Self, Int32) -> String
+pub fn Stmt::finalize(Self) -> Unit
+pub fn Stmt::step(Self) -> Bool raise StoreError
+
+pub struct Store {
+  // private fields
+}
+pub fn Store::close(Self) -> Unit raise StoreError
+pub fn Store::exec(Self, String) -> Unit raise StoreError
+pub fn Store::integrity_check(Self) -> String raise StoreError
+pub fn Store::open(String) -> Self raise StoreError
+pub fn Store::prepare(Self, String) -> Stmt raise StoreError
+pub fn Store::user_version(Self) -> Int64 raise StoreError
+
+// Type aliases
+
+// Traits

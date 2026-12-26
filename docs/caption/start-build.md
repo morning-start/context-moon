@@ -12,7 +12,7 @@
 - [x] 3. 用上游 context-mode 生成/固化 schema v12 样本库并验证双向读写 — gate: 样本 `user_version=12`；我们的读取程序读出 events/sources/chunks；我们的写入经上游 reader（或上游 CLI/内部查询）读回；`PRAGMA integrity_check` ok | deps: 2
 - [x] 4. 跑通当前用户级本机 IPC（Windows 命名管道）+ 单实例 + 并发连接 — gate: 两个并发客户端均收到正确响应；第二个 daemon 启动被单实例锁拒绝；退出后锁/端点可清理 | deps: 1
 - [x] 5. 从空库按上游 DDL 建到 schema v12，并加 `core/store` 初始化接口 — gate: 新建空库后 `user_version=12`、必需表齐全、`integrity_check=ok`，能写入并读回 event/source/chunk | deps: 2
-- [ ] 6. SQLite 跨进程并发写不损坏 — gate: 两个进程各写 N 行均成功、总数=2N、`integrity_check=ok` | deps: 5
+- [x] 6. SQLite 跨进程并发写不损坏 — gate: 两个进程各写 N 行均成功、总数=2N、`integrity_check=ok` | deps: 5
 - [ ] 7. 双名入口 `context-moon` / `context-mode` 启动到同一实现 — gate: 两个可执行名运行均 exit 0 且 `--version`/`--help` 行为一致 | deps: 1 | owner: cli-entry
 - [ ] 8. 固化 M0 结论并更新文档 — gate: 新增 `docs/M0-FINDINGS.md`、勾选 IMPLEMENTATION M0、`moon check`/`moon test` 通过、commit 完成 | deps: 3,4,5,6,7
 
@@ -71,4 +71,10 @@
 - Decided: 在 `core/store` 提供 `Store::open`：`user_version=0` 时执行 v12 DDL 并置 12；已是 12 直接使用；其它版本拒绝；固定 busy_timeout=5000 与 WAL。DDL 以 `schema_v12.sql` 为源、嵌入 `schema.mbt`，避免部署时依赖文件路径。上游 DDL 中的 `idx_events_cost_session_turn` 是 UNIQUE，按上游保留。
 - Did: 新增 `core/store/{moon.pkg,schema_v12.sql,schema.mbt,store.mbt,README.md}`、`spike/store_probe/{moon.pkg,main.mbt}`、`tests/fixtures/compare_schema.mjs`；删除临时 dump 脚本；重跑探针与 schema 对比。
 - Evidence: `moon run --target native spike/store_probe -- _build/store-probe/fresh.db` 退出 0 → `PASS fresh_user_version_12`、7 个 `table_*`（events/meta/sources/chunks/chunks_tri/chunks_vocab/line_units）、`PASS integrity_check_ok`、`PASS event_written`、`PASS source_written`、`PASS chunk_fts_readback`、`PASS integrity_check_after_write`、`STORE_OK`；`node tests/fixtures/compare_schema.mjs tests/fixtures/upstream-v12/context.db _build/store-probe/fresh.db` → `schema_objects_compared=15 diffs=0`、`SCHEMA_MATCH_OK`。
+- Outcome: done
+## 9. SQLite 跨进程并发写
+- Saw: 初版 gate 连续失败于脚本问题而非数据库：root 多算了一级父目录（`moon` 报 not in a Moon project）、PowerShell 5.1 把 `moon build` 的 stderr 进度当成错误、`Start-Process -PassThru` 的 `ExitCode` 在进程退出后为空（需先缓存 `.Handle`）、以及 WAL 模式下最后一个连接关闭后 `-wal` 文件会被正常删除（“wal 文件必须存在”是错误断言）。
+- Decided: 保留真实的并发验证（两个 writer 各 80 个独立事务 + 一个 reader 持续 2000 次读取），去掉短暂的 WAL 文件存在性断言；并发正确性以两个 worker 均成功、reader 读取不报错且计数不倒退、最终行数=160、`integrity_check=ok` 为准。
+- Did: 新增 `spike/concurrent_probe/{moon.pkg,main.mbt,gate.ps1}`；`main` 支持 init/worker/reader/verify；修正 gate 的路径、退出码缓存和 WAL 断言。
+- Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File spike\concurrent_probe\gate.ps1` 退出 0：`workerA exit=0 WORKER_OK session=A count=80`、`workerB exit=0 WORKER_OK session=B count=80`、`reader exit=0 READER_OK reads=2000 last_count=5`、`PASS total_rows=160`、`PASS integrity_check_ok`、`VERIFY_OK`、`CONCURRENCY_GATE_OK`。
 - Outcome: done
