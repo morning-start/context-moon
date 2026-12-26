@@ -1,0 +1,38 @@
+# Caption: Context Mode 原生化开工（M0 技术底座验证）
+
+- Task: 按 `docs/` 的设计启动 context-moon 实现：完成 [IMPLEMENTATION.md](../IMPLEMENTATION.md) 的 **M0 技术底座验证**——native 构建、内嵌 SQLite+FTS5、读取/写入上游 schema v12 样本库、本机 IPC 与单实例锁，并把选型与证据记录下来，为 M1 共享核心竖切铺路。本轮不做 M1 的完整 daemon/MCP/工具实现。
+- Criteria: (1) `moon.mod` 目标改为 native，`moon build --target native` 退出 0 并产出可运行 exe；(2) 选定的 SQLite 绑定在本机 native 构建中跑通 FTS5（porter + unicode61、trigram、fts5vocab）、WAL、busy_timeout、事务、参数绑定；(3) 打开上游生成的 schema v12 `context.db` 读取 events/sources/chunks，写入的记录能被上游 reader 读回（或证明同一 schema 下的等价读取）；(4) 当前用户级命名管道 IPC 跑通，单实例锁阻止第二个 daemon，两个并发客户端都能拿到响应；(5) 选型结论与证据写入文档，M0 清单更新，`moon test`/`moon check` 绿，git 提交。
+- Gate: 每个计划项自带 gate；总 gate 为本表各 gate 的实测输出 + `moon test` 全绿 + M0 笔记/清单落盘并提交。
+- Flow: A (code)
+- Approved: 用户于 2026-12-26 批准 M0 五项计划（ask_user_question 选择「批准，按此执行 M0」）
+
+## Plan
+- [x] 1. 把模板切到 native 目标并验证最小可执行文件 — gate: `moon.mod` 为 `preferred_target = "native"`，`moon build --target native` 退出 0 且产出 exe
+- [ ] 2. 选定并跑通内嵌 SQLite + FTS5 绑定（倾向 `moonbitstack/moonsqlite`，不满足则 vendored amalgamation + C FFI，记录取舍）— gate: spike 程序退出 0，打印 sqlite 版本并证明 FTS5 porter/trigram/fts5vocab、WAL、busy_timeout、事务、参数绑定全通过 | deps: 1
+- [ ] 3. 用上游 context-mode 生成/固化 schema v12 样本库并验证双向读写 — gate: 样本 `user_version=12`；我们的读取程序读出 events/sources/chunks；我们的写入经上游 reader（或上游 CLI/内部查询）读回；`PRAGMA integrity_check` ok | deps: 2
+- [ ] 4. 跑通当前用户级本机 IPC（Windows 命名管道）+ 单实例 + 并发连接 — gate: 两个并发客户端均收到正确响应；第二个 daemon 启动被单实例锁拒绝；退出后锁/端点可清理 | deps: 1
+- [ ] 5. 固化 M0 结论并更新文档、提交 — gate: 新增 M0 笔记（选型、命令、输出、未决项）并勾选 IMPLEMENTATION M0；`moon check`/`moon test` 通过；commit 完成 | deps: 2,3,4
+
+## Dispatch
+（尚未派发；待批准后按计划决定是否成波。）
+
+## 1. 调查现状与工具链
+- Saw: 仓库只有 MoonBit 模板 + 设计文档（最新提交 `5e90818`）；[IMPLEMENTATION.md] 的 M0 有 6 个验收点；`moon 0.1.20261029`、`moon build --target native` 已在本机通过并产出 `main.exe`；PATH 中没有 `cl`/`gcc`/`clang`/`sqlite3`/`python`，有 `node v26.13.1`、`npx`、`git`；`~/.moon/registry` 可见 `moonbitstack/moonsqlite 0.4.2`（vendored amalgamation on native）、`moonbit-community/sqlite3 0.2.5`、`mizchi/sqlite 0.3.1` 等候选；npm `_npx` 缓存中有上游 `context-mode@2.2.24`（含 `cli.mjs`、`fixtures/`）可作为生成样本库的来源。
+- Decided: 先按 IMPLEMENTATION.md 做 M0，不直接进入 M1；SQLite 首选 `moonbitstack/moonsqlite`（原生 vendored amalgamation，减少系统依赖），以 spike 结果为准；样本库优先用缓存的上游 2.2.24 生成，schema 基线仍按文档的 v12 / 2.2.25。
+- Did: 阅读 caption 规则、IMPLEMENTATION.md、STORAGE.md 与候选包元数据；探测本机工具链；写本 ledger。未改任何源码。
+- Evidence: `moon build --target native` → `Finished. moon: ran 29 tasks, now up to date`，产物 `_build/native/debug/build/cmd/main/main.exe`；`Get-Command cl/gcc/clang/sqlite3/python` → 均 MISSING；`node --version` → `v26.13.1`；registry index 最新元数据 `moonbitstack/moonsqlite 0.4.2 ... preferred-target native`。
+- Outcome: done
+
+## 2. 方案获批
+- Saw: 用户通过 `ask_user_question` 选择了「批准，按此执行 M0（Recommended）」。
+- Decided: 按台账计划执行 M0 的 5 项；范围限定 M0，不进入 M1。
+- Did: 把 head 的 `- Approved` 改为批准记录；未改代码。
+- Evidence: `ask_user_question` 返回 `{"id":"approve-m0","selected":["批准，按此执行 M0（Recommended）"]}`。
+- Outcome: done
+
+## 3. 切 native 目标并验证构建
+- Saw: 模板 `moon.mod` 为 `preferred_target = "wasm"`；`moon.pkg` 为空库包；`cmd/main/main.mbt` 打印 `Hello`。
+- Decided: 只把 `preferred_target` 改为 `native` 并验证产物可运行，模板代码保持不动（M0 只验证底座）。
+- Did: 编辑 `moon.mod`；运行 `moon build --target native` 并执行生成的 exe。
+- Evidence: `moon.mod` → `preferred_target = "native"`；命令输出 `Artifacts: morning-start/context-moon/cmd/main native ... main.exe`，build exit=0；exe 174592 bytes，运行输出 `Hello`。
+- Outcome: done
