@@ -254,6 +254,8 @@ pub fn run_extra(args : Array[String]) -> Int32 {
     "daemon" => @daemon.run()
     "server" | "mcp" => run_mcp(args)
     "hook" => run_hook(args)
+    "tool" => run_tool_bridge(args)
+    "tools" => run_tools(args)
     "doctor" => run_doctor(args)
     _ => -1
   }

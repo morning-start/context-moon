@@ -1,0 +1,12 @@
+{
+  "name": "context-mode",
+  "version": "0.1.0",
+  "description": "Context Mode Pi extension backed by the shared native context-moon engine.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "pi": {
+    "extensions": [
+      "./index.js"
+    ]
+  }
+}

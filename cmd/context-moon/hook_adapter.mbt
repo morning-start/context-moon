@@ -40,6 +40,7 @@ fn normalize_event(raw : String) -> String {
     "pretooluse" | "pre_tool_use" | "pre-tool-use" | "tool_call" | "beforetool" => "PreToolUse"
     "posttooluse" | "post_tool_use" | "post-tool-use" | "tool_result" | "aftertool" => "PostToolUse"
     "posttoolusefailure" | "post_tool_use_failure" | "tool_error" => "PostToolUseFailure"
+    "sessionend" | "session_end" | "session_shutdown" => "SessionEnd"
     _ => raw
   }
 }
@@ -97,7 +98,7 @@ fn value_has_stdout(value : Json?) -> Bool {
 
 ///|
 fn write_context_output(host : String, event_name : String, text : String) -> Unit {
-  if host == "codex" {
+  if host == "codex" || host == "pi" {
     write_stdout(json_obj([("additionalContext", Json::string(text))]).stringify())
   } else {
     write_stdout(json_obj([
@@ -111,7 +112,7 @@ fn write_context_output(host : String, event_name : String, text : String) -> Un
 
 ///|
 fn write_pretool_deny(host : String, reason : String) -> Unit {
-  if host == "codex" {
+  if host == "codex" || host == "pi" {
     write_stdout(json_obj([
       ("permissionDecision", Json::string("deny")),
       ("permissionDecisionReason", Json::string(reason)),
@@ -129,7 +130,12 @@ fn write_pretool_deny(host : String, reason : String) -> Unit {
 
 ///|
 fn write_post_replace(host : String, event_name : String, tool_response : Json?, pointer : String) -> Unit {
-  if host == "codex" {
+  if host == "pi" {
+    write_stdout(json_obj([
+      ("replace", Json::boolean(true)),
+      ("text", Json::string(pointer)),
+    ]).stringify())
+  } else if host == "codex" {
     write_stdout(json_obj([
       ("modifiedResult", json_obj([
         ("resultType", Json::string("success")),
@@ -201,6 +207,14 @@ fn run_hook(args : Array[String]) -> Int32 {
     }
     return 0
   }
+  if event == "SessionEnd" {
+    let _ = try {
+      Some(rpc_call(args, "session.end", host, session_id, cwd, cwd, json_obj([])))
+    } catch {
+      RpcError(_) => None
+    }
+    return 0
+  }
   if event == "UserPromptSubmit" {
     let prompt = match alias_string(map, ["prompt", "message", "text"]) { Some(s) => s; None => "" }
     if prompt != "" {
@@ -269,6 +283,56 @@ fn run_hook(args : Array[String]) -> Int32 {
       }
     }
     _ => ()
+  }
+  0
+}
+
+///|
+fn flag_value(args : Array[String], flag : String) -> String? {
+  let mut i = 2
+  while i + 1 < args.length() {
+    if args[i] == flag { return Some(args[i + 1]) }
+    i += 1
+  }
+  None
+}
+
+///|
+fn write_tool_error(message : String) -> Unit {
+  write_stdout(json_obj([("text", Json::string(message)), ("isError", Json::boolean(true))]).stringify())
+}
+
+///|
+fn run_tools(_args : Array[String]) -> Int32 {
+  let list = @tools.list_tools()
+  write_stdout(json_obj([("tools", Json::array(list))]).stringify())
+  0
+}
+
+///|
+fn run_tool_bridge(args : Array[String]) -> Int32 {
+  let host = match flag_value(args, "--agent") { Some(v) => v; None => "pi" }
+  let name = match flag_value(args, "--name") { Some(v) => v; None => "" }
+  if name == "" { write_tool_error("missing --name"); return 0 }
+  let session_id = match flag_value(args, "--session") { Some(v) => v; None => mcp_session() }
+  let cwd = match flag_value(args, "--cwd") { Some(v) => v; None => current_dir() }
+  let line = match read_stdin_line() { Some(l) => l; None => "" }
+  let arguments : Json = if line == "" { json_obj([]) } else {
+    @json.parse(line) catch { _ => { write_tool_error("arguments must be valid JSON"); return 0 } }
+  }
+  let payload = json_obj([("name", Json::string(name)), ("arguments", arguments)])
+  let result : Json? = try {
+    Some(rpc_call(args, "tool.call", host, session_id, cwd, cwd, payload))
+  } catch {
+    RpcError(m) => { write_tool_error(if m == "" { "daemon unavailable" } else { m }); return 0 }
+  }
+  match result {
+    Some(Json::Object(rm)) => {
+      let text = match opt_string(rm, "text") { Some(t) => t; None => "" }
+      let is_error = match rm.get("isError") { Some(Json::True) => true; _ => false }
+      write_stdout(json_obj([("text", Json::string(text)), ("isError", Json::boolean(is_error))]).stringify())
+    }
+    _ => write_tool_error("daemon returned an invalid tool result")
   }
   0
 }

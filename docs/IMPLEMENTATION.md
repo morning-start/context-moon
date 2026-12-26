@@ -116,7 +116,8 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
       — 部分完成：`hosts/claude-code/`（plugin/hooks/MCP 配置）+ CLI 事件适配 + 形状 fixture；未在真实 Claude Code 安装运行、未录制真实 payload，端到端待补。见 [M3-HOOKS.md](M3-HOOKS.md)。
 - [~] **Codex**：原生插件/hooks/MCP；核实 hooks feature 开关与事件字段；fixture + 端到端。
       — 部分完成：`hosts/codex/`（plugin/hooks/MCP 配置）+ CLI 输出适配（`additionalContext`/顶层 `permissionDecision`/`modifiedResult`）+ fixture；未在真实 Codex 安装运行，feature 开关/字段仍需按安装版本核实。
-- [ ] **Pi**：扩展事件接 pre/post/session；直接注册 `ctx_*`（或明确选择 MCP 备选）；fixture + 端到端。
+- [~] **Pi**：扩展事件接 pre/post/session；直接注册 `ctx_*`（或明确选择 MCP 备选）；fixture + 端到端。
+      — 部分完成：`hosts/pi/` ESM 扩展 + `hook`/`tool`/`tools` CLI 桥；`tests/m3-pi.ps1` 的 mock Pi harness 通过；未在真实 Pi 加载。见 [M3-HOOKS.md](M3-HOOKS.md)。
 - [ ] 所有入口的身份、超时、失败放行统一走 CONTRACTS；不在入口里写阈值/业务规则。
 - [ ] 宿主插件身份对照：插件名、MCP 服务键、工具前缀、skills 名与上游同类安装对比并记录；
       工具前缀按真实安装验证。

@@ -26,7 +26,7 @@
 | 10 | [M1-FINDINGS.md](M1-FINDINGS.md) | M1 共享核心竖切结论：daemon/RPC、工具、MCP/hook 入口、限制与未验证项 |
 | 11 | [M2-FINDINGS.md](M2-FINDINGS.md) | M2 第一段：session/状态块、hook.pre、stats/purge/doctor、限制与未验证项 |
 | 12 | [M2-COMPLETION.md](M2-COMPLETION.md) | M2 完成：idle 退出、LRU 句柄池、owner 标记、版本拒绝、并发压力验收 |
-| 13 | [M3-HOOKS.md](M3-HOOKS.md) | M3 第一段：Claude Code/Codex 插件 hooks 与事件适配、限制与下一步 |
+| 13 | [M3-HOOKS.md](M3-HOOKS.md) | M3 第一段：Claude Code/Codex/Pi 插件 hooks 与事件适配、限制与下一步 |
 
 只想快速找回约定时，先看本页「已定结论」和 [CONTRACTS.md](CONTRACTS.md)。
 
