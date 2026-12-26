@@ -117,6 +117,16 @@ fn open_project(project_root : String) -> (@project.Project, @store.Store) raise
   match store_cache.get(project.project_key) {
     Some(store) => {
       log_line("store pool hit " + project.project_key)
+      // Move the hit to the most-recently-used end so eviction is LRU.
+      let mut i = 0
+      while i < store_order.length() {
+        if store_order[i] == project.project_key {
+          let _ = store_order.remove(i)
+          break
+        }
+        i += 1
+      }
+      store_order.push(project.project_key)
       return (project, store)
     }
     None => ()

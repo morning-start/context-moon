@@ -25,6 +25,7 @@
 | 9 | [M0-FINDINGS.md](M0-FINDINGS.md) | M0 技术底座验证结论：选型、实测命令/输出、未验证项 |
 | 10 | [M1-FINDINGS.md](M1-FINDINGS.md) | M1 共享核心竖切结论：daemon/RPC、工具、MCP/hook 入口、限制与未验证项 |
 | 11 | [M2-FINDINGS.md](M2-FINDINGS.md) | M2 第一段：session/状态块、hook.pre、stats/purge/doctor、限制与未验证项 |
+| 12 | [M2-COMPLETION.md](M2-COMPLETION.md) | M2 完成：idle 退出、LRU 句柄池、owner 标记、版本拒绝、并发压力验收 |
 
 只想快速找回约定时，先看本页「已定结论」和 [CONTRACTS.md](CONTRACTS.md)。
 

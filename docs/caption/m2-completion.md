@@ -11,7 +11,7 @@
 - [x] 2. Store 句柄池 + owner 标记 — gate: 多次请求复用缓存句柄（不重新打开）；有界淘汰/关闭释放；owner `.pid` 文件含当前 PID 且上游 listLiveOwners 语义为 live
 - [x] 3. 并发压力验收（`spike/stress_probe/**` + `tests/m2-stress.ps1`）— gate: 4 进程各写 100KB 级内容均成功、内容可检索、完整性 ok | owner: stress-core
 - [x] 4. 错误分类/日志与 owner 兼容校验 — gate: corrupt/busy/version 错误可读且有日志；owner reader 脚本验证标记
-- [ ] 5. M2 清单收尾、文档与提交 — gate: 更新 IMPLEMENTATION M2 与 `docs/M2-COMPLETION.md`，`moon check`/`moon test` 通过，commit 完成
+- [x] 5. M2 清单收尾、文档与提交 — gate: 更新 IMPLEMENTATION M2 与 `docs/M2-COMPLETION.md`，`moon check`/`moon test` 通过，commit 完成 (entry 6)
 
 ## Dispatch
 | item | owner | write scope | wave | gate |
@@ -52,3 +52,16 @@
 - Did: `cmd/context-moon/runner.mbt` 透传 RPC 错误消息；`daemon/daemon.mbt` 错误日志；新增 `tests/m2-completion.ps1` 串起 idle/pool/owner/version/corrupt 日志；新增 `tests/fixtures/{version-v2.json,mcp-tool-stats.jsonl,verify_owner_marker.mjs}`。
 - Evidence: `m2-completion` step 3：`PASS tool returns clear DB error`（MCP 输出 `"isError":true` + `not a database`）、`PASS daemon logs request error`；step 2 `UNSUPPORTED_VERSION`；owner 脚本 `OWNER_MARKER_OK`；stress gate 无 `BIG`/`BUSY`。
 - Outcome: done
+
+## 6. M2 清单收尾与文档（item 5）
+- Saw: M2 原有未勾项（daemon 空闲退出/句柄池/并发压力/owner 共存、更多错误分类）已实现并有 gate；需要把 M2 标为完成并记录限制。
+- Decided: 新增 `docs/M2-COMPLETION.md` 记录硬化内容、gate、决策/限制（idle 是进程级退出、池上限 4/LRU、owner 只写不删、压力是 SQLite 多进程、busy 未单独注入、上游 cleanup 仅语义校验）；IMPLEMENTATION 的 M2 六项全部勾选，状态行标为完成并保留剩余边界；README 文档地图加入该笔记。
+- Did: 新增 `docs/M2-COMPLETION.md`；更新 `docs/IMPLEMENTATION.md` 与 `docs/README.md`；把句柄池命中改为移动到 MRU 末尾（真正 LRU）；重跑全量 check/test、m2-completion、m2-stress；确认无残留 daemon。
+- Evidence: `moon check --target native` exit 0；`moon test --target native` → `Total tests: 30, passed: 30, failed: 0.`；`tests/m2-completion.ps1` → `M2_COMPLETION_OK`（exit 0）；`tests/m2-stress.ps1` → `M2_STRESS_OK`（exit 0）；`tests/m2-gate.ps1` → `M2_GATE_OK`；`node spike/admin_probe/verify.mjs` → `ALL PASS (140 checks)`。
+- Outcome: done
+
+## Close
+- Gate: `moon check --target native` exit 0；`moon test --target native` → 30/30；`tests/m2-gate.ps1` → `M2_GATE_OK`；`tests/m2-completion.ps1` → `M2_COMPLETION_OK`；`tests/m2-stress.ps1` → `M2_STRESS_OK`；`spike/admin_probe/verify.mjs` → `ALL PASS (140 checks)`；无残留 daemon。
+- Criteria: (1) daemon 空闲退出（`CONTEXT_MOON_IDLE_MS=3000` 下 3s 内 exit 0）与下一请求自动拉起、v=2 返回 `UNSUPPORTED_VERSION` ✓；(2) LRU 句柄池（上限 4、命中移 MRU、shutdown 释放）实测 `store pool open` 一次 + `store pool hit` 多次；owner `owners/context-moon-<pid>.pid` 含当前 PID、`verify_owner_marker.mjs` 按上游 `listLiveOwners` 语义为 live ✓；(3) 4 进程并发各 154799 bytes/1200 行索引全部 `STRESS_INDEX_OK`、时间窗重叠，全部 4800 token 在 chunks/line_units FTS 命中、跨 session 隔离、integrity ok（`M2_STRESS_OK`）✓；(4) corrupt DB 工具错误 `isError:true` + `not a database` 且 daemon 日志 `request error`；v2 拒绝；owner 语义校验通过 ✓；(5) M2 六项清单勾选、M2-COMPLETION/M2-FINDINGS/README 更新并提交 ✓。
+- Dead ends: 子代理 `stress-core` 发现多进程对**全新 DB** 并发 `Store::open` 会竞态建表（`table events already exists`）→ 在 `Store::open` 用 `BEGIN IMMEDIATE` + 重读 user_version 修复，4 进程 fresh DB 手动验证全部 `STRESS_INDEX_OK`；`rpc_probe` 用 PowerShell 传含引号 JSON 参数会丢引号导致 `invalid JSON` → 增加 `rawfile`；M1/M2 gate 曾因 daemon 继承外层管道/`$script:daemonProc` 漏赋值导致失败挂起 → Fail 清理与文件重定向修复；db verifier 的 100KB 阈值在 2000 行时只有 94892 bytes → 改 2500 行（后续 stress 用 154799 bytes）。
+- Unverified: daemon 仍单连接顺序处理（并发压力是 SQLite 多进程 direct Store/index，不是多个 in-flight daemon 请求）；句柄池上限 4 的淘汰分支未做 e2e 多项目压力测试；上游实际 cleanup 函数未调用（仅按其 `listLiveOwners` 语义校验 owner 标记）；idle 退出是 `ExitProcess(0)` 非优雅 drain；busy 错误未单独注入（压力下未出现）；上游 context-mode@2.2.25 fixture 仍未重生成；真实宿主 Claude/Codex/Pi/DSH 接入属 M3；Unix socket/跨用户 ACL/真实磁盘损坏的 admin 分支未测。

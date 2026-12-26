@@ -94,18 +94,18 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
       在 `ctx_execute` 不可用时，拒绝文案只提供确实存在的替代方式（范围读取等），不要指向未实现工具。
       — 已做：>16KB 无范围 read deny、ranged/小文件 allow、失败放行、Claude PreToolUse fixture；文案不出现 `ctx_execute`。
 - [x] `ctx_stats`、`ctx_purge`、`ctx_doctor`；只做显式清理/只读诊断；FTS、计数、owner 清理一致。
-      — 已做 stats/purge/doctor（`core/admin`）；owner cleanup 与上游 owner 标记的共存仍未做。
+      — 已做 stats/purge/doctor（`core/admin`）；daemon 写上游兼容 owner `.pid` 标记，上游 `listLiveOwners` 语义由 `verify_owner_marker.mjs` 验证。
 - [x] `doctor` CLI 的兼容入口（只读检查；常用 flags/退出码按上游对齐）；`setup` 命令放到 M5 完整对齐。
       — 已做 `doctor [--cwd]` 只读；flags/输出格式的完整上游对齐仍待复核。
-- [ ] daemon 空闲退出/自动拉起；SQLite 并发压力测试；上游 owner/cleanup 共存测试。
-      — 自动拉起已有（M1）；本轮未做空闲退出、句柄池、并发 in-flight 与 owner/cleanup 共存测试。
-- [ ] 更多错误分类（schema 不支持、DB 忙/损坏、版本不一致）与本地日志。
-      — 部分完成：只读 doctor 能报不支持 schema/损坏文件；daemon 协议版本不一致仍未强制拒绝（见 M2-FINDINGS）。
+- [x] daemon 空闲退出/自动拉起；SQLite 并发压力测试；上游 owner/cleanup 共存测试。
+      — 已做空闲退出（watchdog/`CONTEXT_MOON_IDLE_MS`）、LRU 句柄池（上限 4）、owner `.pid` 标记、4 进程 × 154KB 并发压力（`tests/m2-stress.ps1`）。上游实际 cleanup 未调用（仅语义校验）；daemon 仍单连接顺序处理。
+- [x] 更多错误分类（schema 不支持、DB 忙/损坏、版本不一致）与本地日志。
+      — 已做：协议 `v` 非 1 返回 `UNSUPPORTED_VERSION`；损坏库工具错误可读且写 `request error` 日志；doctor 报不支持 schema/损坏文件；busy 分类未单独注入（压力测试未出现 busy）。
 
 验收：多会话/多进程并发写 10 万级字节输出无损坏、无忙等；kill daemon 重启后状态块与索引仍正确；
 `ctx_purge` 后 FTS 与其他表无残留不一致。
 
-> M2 状态（2026-12-26）：第一段已跑通（`tests/m2-gate.ps1` → `M2_GATE_OK`）。未完成：空闲退出、句柄池、并发 in-flight、owner/cleanup 共存、真实多进程 10 万级压力验收、真实宿主接入。详见 [M2-FINDINGS.md](M2-FINDINGS.md)。
+> M2 状态（2026-12-26）：**完成**。第一段见 [M2-FINDINGS.md](M2-FINDINGS.md)；硬化、idle 退出、句柄池、owner 标记与并发压力见 [M2-COMPLETION.md](M2-COMPLETION.md)。证据：`tests/m2-gate.ps1` → `M2_GATE_OK`；`tests/m2-completion.ps1` → `M2_COMPLETION_OK`；`tests/m2-stress.ps1` → `M2_STRESS_OK`。仍保留：daemon 单连接顺序处理、上游实际 cleanup 未调用、上游 2.2.25 fixture/真实宿主接入（M3）。
 
 ### M3 — 宿主接入
 
