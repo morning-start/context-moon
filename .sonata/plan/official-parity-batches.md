@@ -72,7 +72,7 @@
 | 0 | 总验收入口与交叉检查 | done | 0003aa1 |
 | 1 | Journal 行语义补齐 | done | a8de38f |
 | 2 | 大输出替换片段选择 | done | bd40f6b |
-| 3 | 工具面完整性与 scope | not started | — |
+| 3 | 工具面完整性与 scope | done | ba5834b |
 
 ## Tasks
 
