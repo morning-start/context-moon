@@ -55,7 +55,7 @@ ELv2 不是可随便复制的 Apache/MIT 代码。请把它当作：
 
 ## 2. DSH 的现有参考实现（本机）
 
-本机已有 DSH 的上下文增强仓库，DSH 插件应在那里实现，不在 context-moon 里：
+本机已有 DSH 的上下文增强仓库（`dsh-context-enhance` 的 Provider 路线）。该路线在那一仓实现；本仓库另提供独立的 DSH 伴生插件 `hosts/dsh/`，不依赖它。以下仅作为 enhance 路线的参考：
 
 - 路径（若存在）：`E:\Workplace\extension\dsh\dsh-context-lighten`（npm 名 `@morning-start/dsh-context-enhance`）
 - 重点参考文件：

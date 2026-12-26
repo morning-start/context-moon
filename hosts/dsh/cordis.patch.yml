@@ -1,0 +1,4 @@
+# Context Moon companion bundle: one DSH plugin row, independent of context-enhance.
+- insert:
+    - id: context-moon
+      name: '@context-moon/dsh-plugin'

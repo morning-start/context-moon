@@ -29,9 +29,10 @@ cli/                hook / mcp 桥 / doctor / version
 hosts/claude-code/  原生配置与最小入口
 hosts/codex/        原生配置与最小入口
 hosts/pi/           Pi 扩展入口（宿主 JS/TS，薄）
+hosts/dsh/          DSH 伴生插件（bundle，独立于 enhance）
 ```
 
-DSH 插件不在本仓库；它的代码在 `dsh-context-enhance`。
+本仓库的 DSH 伴生插件在 `hosts/dsh/`；`dsh-context-enhance` 的 Provider 路线在另一仓，和它没有依赖关系。
 
 ## 3. 里程碑
 
@@ -109,7 +110,9 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 
 ### M3 — 宿主接入
 
-- [ ] **DSH**（`dsh-context-enhance` 仓库）：Provider/工具管线改为调本机 RPC；不再每会话 npx 上游 MCP；
+- [~] **DSH 伴生插件**（本仓库 `hosts/dsh/`）：独立 DSH bundle；工具面 + pre/post hooks；不依赖 enhance。
+      — 部分完成：bundle/manifest/locale/icon + 6 个 `ctx_*` 工具 + pre/post hooks；`tests/m3-dsh.ps1` 的 mock DSH harness 通过；未安装进当前 profile/未在真实 DSH 加载。
+- [ ] **DSH Provider**（`dsh-context-enhance` 仓库，独立路线）：Provider/工具管线改为调本机 RPC；不再每会话 npx 上游 MCP；
       保持 Provider ID/MCP server 键/工具名 `context-mode`/`ctx_*` 不变；覆盖 pre/post、session、压缩提示；
       与 forge 的压缩/注入共存有测试或明确约束。
 - [~] **Claude Code**：原生插件包 + hooks + MCP stdio 薄桥；录制真实 payload 做 fixture；端到端至少一条大输出与大文件路径。
@@ -208,6 +211,6 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 
 ## 7. 跨仓库边界提醒
 
-- 本仓库不实现 DSH 插件，不写 `~/.dsh` 下的宿主配置文件（除非宿主接入包自己的安装步骤明确负责）。
+- 本仓库的 DSH 伴生插件在 `hosts/dsh/`，独立于 enhance；本仓库不写 `~/.dsh` 下的宿主配置文件（除非宿主接入包自己的安装步骤明确负责）。
 - 本仓库不写 forge 的 digest/claim/history，不 import forge SDK。
-- DSH 适配器的改动与测试在 `dsh-context-enhance`；本仓库只提供稳定的 RPC 契约和引擎。
+- `dsh-context-enhance` 的 Provider 适配器改动与测试在那一仓；本仓库只提供稳定的 RPC 契约/引擎，伴生插件不依赖 enhance。

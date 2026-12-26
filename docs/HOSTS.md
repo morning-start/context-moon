@@ -10,7 +10,7 @@
 | **Claude Code** | 原生插件包：插件清单 + hooks 配置 + MCP 配置（+ 可选 skills） | 原生 hooks：`SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse` 等；按当前宿主版本文档核实 | MCP stdio 薄桥（server 名 `context-mode`） | 本仓库宿主接入包 `hosts/claude-code/` |
 | **Codex** | 原生插件包：插件清单 + hooks + MCP 配置（+ 可选 skills） | Codex hooks（注意：部分版本要求开启 hooks feature） | MCP stdio 薄桥 | 本仓库 `hosts/codex/` |
 | **Pi** | 原生扩展（TypeScript）+ 可选内置 MCP | 扩展事件：`tool_call`、`tool_result`、`session_start`、压缩/输入等（以 Pi 当前扩展 API 为准） | 优先直接 `registerTool()` → RPC；备选内置 MCP 桥 | 本仓库 `hosts/pi/`（扩展是宿主自己的运行时，不是引擎依赖） |
-| **DSH** | DSH 插件/Provider；本仓库不包含 | DSH 工具管线（pre/post）与会话事件 | DSH host tools 或现有 Provider 工具面 | **`dsh-context-enhance` 仓库**（本机参考路径见 REFERENCES） |
+| **DSH** | 两条独立路线：本仓库 `hosts/dsh/` 的 context-moon 伴生插件；以及 `dsh-context-enhance` 的 Provider 集成 | DSH 工具管线（pre/post） | 伴生插件：DSH host tools `ctx_*`；enhance：现有 Provider 工具面 | **本仓库 `hosts/dsh/`**（伴生插件）；`dsh-context-enhance` 仓库（独立路线） |
 
 共同点：
 
@@ -79,9 +79,19 @@
 - 参考上游 `src/adapters/pi.ts`、`src/entries/pi.ts` 和 Pi 扩展文档；注意 Pi 内的工具调用也会经过常规工具管线。
 - Pi 宿主本身用 JS/TS 不影响“引擎无 Node 链”：扩展由 Pi 加载，核心仍是原生二进制。
 
-### 3.4 DSH（由 `dsh-context-enhance` 实现）
+### 3.4 DSH
 
-- **不在本仓库实现 DSH 插件**。`dsh-context-enhance` 负责provider/插件、DSH 工具管线、设置 UI；
+#### 3.4.1 本仓库的 context-moon 伴生插件（`hosts/dsh/`）
+
+- 本仓库直接维护一个独立的 DSH 插件包（`@context-moon/dsh-plugin`，行 id `context-moon`），是 context-moon 自带的 DSH 伴生插件。它和 `dsh-context-enhance` 没有关联：不 import enhance、不读 enhance 配置、不注册 enhance 的 provider/pipeline/设置面，也不把本文件下面的 enhance 路线当作设计约束。
+- 形态：DSH bundle（`package.json` + `cordis.patch.yml` + `index.js` + `locale/` + `icon.svg`），一个 bundle 行插入当前 profile。
+- 已实现：直接注册 `ctx_index`/`ctx_search`/`ctx_resume`/`ctx_stats`/`ctx_purge`/`ctx_doctor`；`tools/pre-execute` → `context-moon hook --agent dsh` 大文件整读拒绝；`tools/post-execute` → 大文本结果替换指针，非文本结果只索引不替换；工具执行和 hook 都走本机 `context-moon` CLI 桥。
+- 身份：DSH `exec.agent.id` 作为 session；`workingDirectory.ensure(agent, signal)` 作为项目根/cwd；不猜会话，不读模型参数。
+- 该伴生插件只覆盖工具面和 pre/post 工具 hooks；会话生命周期/用户 prompt 注入尚未接入。
+
+#### 3.4.2 `dsh-context-enhance` 的 Provider 路线（另一仓，独立）
+
+- **这条 Provider 路线不在本仓库实现**。`dsh-context-enhance` 负责provider/插件、DSH 工具管线、设置 UI；
   context-moon 提供本机 RPC 与数据格式。
 - **Provider/插件身份保持 `context-mode`**：现有 DSH provider 的 ID、配置名、MCP server 键和
   `ctx_*` 工具名不变，只把内部实现从每会话 npx 上游 MCP 换成本机 RPC；这样外部引用不需要改。

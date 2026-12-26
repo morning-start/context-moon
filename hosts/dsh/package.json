@@ -1,0 +1,31 @@
+{
+  "name": "@context-moon/dsh-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Context Moon companion plugin for DeepSeek Harness: ctx_* tools plus large-output hooks backed by the shared context-moon engine.",
+  "type": "module",
+  "main": "index.js",
+  "license": "Apache-2.0",
+  "engines": {
+    "dsh": "^0.3.0-rc.5"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

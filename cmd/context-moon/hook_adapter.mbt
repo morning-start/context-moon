@@ -98,7 +98,7 @@ fn value_has_stdout(value : Json?) -> Bool {
 
 ///|
 fn write_context_output(host : String, event_name : String, text : String) -> Unit {
-  if host == "codex" || host == "pi" {
+  if host == "codex" || host == "pi" || host == "dsh" {
     write_stdout(json_obj([("additionalContext", Json::string(text))]).stringify())
   } else {
     write_stdout(json_obj([
@@ -112,7 +112,7 @@ fn write_context_output(host : String, event_name : String, text : String) -> Un
 
 ///|
 fn write_pretool_deny(host : String, reason : String) -> Unit {
-  if host == "codex" || host == "pi" {
+  if host == "codex" || host == "pi" || host == "dsh" {
     write_stdout(json_obj([
       ("permissionDecision", Json::string("deny")),
       ("permissionDecisionReason", Json::string(reason)),
@@ -130,7 +130,7 @@ fn write_pretool_deny(host : String, reason : String) -> Unit {
 
 ///|
 fn write_post_replace(host : String, event_name : String, tool_response : Json?, pointer : String) -> Unit {
-  if host == "pi" {
+  if host == "pi" || host == "dsh" {
     write_stdout(json_obj([
       ("replace", Json::boolean(true)),
       ("text", Json::string(pointer)),

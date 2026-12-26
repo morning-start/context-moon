@@ -1,6 +1,6 @@
-# M3 宿主 hooks 第一段（Claude Code / Codex / Pi）
+# M3 宿主 hooks 第一段（Claude Code / Codex / Pi / DSH 伴生插件）
 
-> 日期：2026-12-26。范围：Claude Code 与 Codex 的原生插件 hooks 配置 + CLI 事件适配；Pi 原生扩展（事件 + `ctx_*` 工具桥）。DSH 插件在另一仓，不在本段。
+> 日期：2026-12-26。范围：Claude Code 与 Codex 的原生插件 hooks 配置 + CLI 事件适配；Pi 原生扩展（事件 + `ctx_*` 工具桥）；本仓库的 DSH 伴生插件（`hosts/dsh/`，独立于 `dsh-context-enhance`）。
 > 参考上游 `mksglu/context-mode` 的插件目录/事件/响应形状（本机缓存 2.2.24 + 官方仓库）；只复用行为与格式约定，不复制其代码/文档。
 
 ## 1. 已落地
@@ -11,9 +11,11 @@
 | `hosts/claude-code/hooks/hooks.json` | `SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`PostToolUseFailure` → `context-moon hook --agent claude-code`（timeout 5s），带 matcher |
 | `hosts/codex/.codex-plugin/{plugin.json,hooks.json,mcp.json}` | 插件名 `context-mode`；hooks 的 `SessionStart/UserPromptSubmit/PreToolUse/PostToolUse` → `context-moon hook --agent codex`；MCP 为 `context-moon mcp --agent codex` |
 | `hosts/pi/{package.json,index.js}` | Pi 原生 ESM 扩展：`before_agent_start`/`input`/`tool_call`/`tool_result`/`session_compact`/`session_shutdown` 接 RPC；`registerTool` 注册 `ctx_*` 并走 `tool` CLI 桥 |
-| `cmd/context-moon/hook_adapter.mbt` | 统一宿主事件适配：字段别名（snake/camel）、事件归一化、Claude/Codex/Pi 输出形状、`tool`/`tools` 桥、canonical RPC 调用 |
+| `hosts/dsh/{package.json,cordis.patch.yml,index.js,locale,icon.svg}` | DSH 伴生 bundle（`@context-moon/dsh-plugin`，行 id `context-moon`）：直接注册 6 个 `ctx_*` DSH 工具；`tools/pre-execute`/`tools/post-execute` → `context-moon hook --agent dsh`；与 enhance 无依赖 |
+| `cmd/context-moon/hook_adapter.mbt` | 统一宿主事件适配：字段别名（snake/camel）、事件归一化、Claude/Codex/Pi/DSH 输出形状、`tool`/`tools` 桥、canonical RPC 调用 |
 | `tests/m3-hooks.ps1` + fixtures | 校验 Claude/Codex host 配置并逐事件实测响应形状与 DB 副作用 |
 | `tests/m3-pi.ps1` + fixtures | mock Pi harness 实测扩展事件、工具注册/调用与 DB/FTS 副作用 |
+| `tests/m3-dsh.ps1` + fixtures | mock DSH context harness 实测 bundle 元数据、工具注册、pre/post hooks 与 DB/FTS 副作用 |
 
 ## 2. 事件与响应映射
 
@@ -27,13 +29,15 @@
 - `SessionEnd`（Pi `session_shutdown`）→ RPC `session.end`；无输出。
 - Pi 扩展把 Pi 事件转成同一套 canonical payload，走 `context-moon hook --agent pi`；Pi 的 `PreToolUse`/`PostToolUse` 桥输出为顶层 `permissionDecision` 与 `{replace:true,text}`，由扩展翻译成 Pi 的 `{block,reason}` / `{content:[{type:"text",text}]}`。
 - Pi `ctx_*` 工具：`context-moon tools --agent pi` 输出 MCP 工具 schema（`name`/`description`/`inputSchema`），扩展 `registerTool`；执行时 `context-moon tool --agent pi --name ... --session ... --cwd ...` → RPC `tool.call`。`ctx_*` 工具调用不进入 post hook，避免索引自身输出。
-- 任何 RPC 失败/daemon 不可用：hook 返回 exit 0 且不输出（fail-open）；Pi 扩展无 session 身份时不猜会话、不注册/调用工具，相关事件直接跳过。
+- DSH 伴生插件：直接按 DSH raw ToolDefinition 注册 `ctx_index`/`ctx_search`/`ctx_resume`/`ctx_stats`/`ctx_purge`/`ctx_doctor`；工具执行走 `context-moon tool --agent dsh`。`tools/pre-execute` 先经 `context-moon hook --agent dsh` 判定，`deny` 转成 DSH `{kind:"deny",reason}`；`tools/post-execute` 调 `next()` 后，仅在 DSH 决策为 plain `accept` 且结果全是 text block 时用 `{kind:"accept",content:[...pointer]}` 替换；含非文本块只索引不替换。DSH 身份用 `exec.agent.id` + `workingDirectory.ensure(agent, signal)`。
+- 任何 RPC 失败/daemon 不可用：hook 返回 exit 0 且不输出（fail-open）；Pi/DSH 扩展无 session 身份时不猜会话、不注册/调用工具，相关事件直接跳过。
 
 ## 3. Gate
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-hooks.ps1   # M3_HOOKS_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-pi.ps1       # M3_PI_OK
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-dsh.ps1      # M3_DSH_OK
 moon check --target native   # exit 0
 moon test  --target native   # 30/30
 ```
@@ -41,6 +45,8 @@ moon test  --target native   # 30/30
 `tests/m3-hooks.ps1` 通过项：host manifests + hooks validate；Claude SessionStart context、UserPromptSubmit 静默记录、PreToolUse deny 形状、PostToolUse replace 形状、PostToolUseFailure 静默入库；Codex SessionStart 顶层 context、UserPromptSubmit 静默记录、PreToolUse 顶层 deny 形状、PostToolUse `modifiedResult` 形状；node:sqlite 验证 prompt 事件、`hook-session`/`codex-session`/`failure-session` 的 sources/events/FTS 与 integrity。
 
 `tests/m3-pi.ps1` 通过项：package identity；SessionStart 注入 `ctx_resume` 上下文；`ctx_*` 注册；input 静默记录；`tool_call` 大文件整读 block；`tool_result` 指针替换 + 保留 `structuredContent`；`ctx_search` 经 tool bridge 执行；ctx 工具输出不重复索引；compact 后 `before_agent_start` 返回 patch；DB 验证 Pi prompt/source/FTS/integrity。
+
+`tests/m3-dsh.ps1` 通过项：package manifest/patch/locale/icon（伴生插件无 enhance 依赖）；mock DSH context 注册 6 个工具与 pre/post hooks；pre 大文件整读 deny 与 allow 透传；post 文本大结果替换、非文本结果只索引不替换；`ctx_search` 经 tool bridge；ctx 工具输出不重复索引；cleanup；DB 验证 sources/events/FTS/integrity。
 
 ## 4. 限制 / 未验证
 
@@ -50,9 +56,10 @@ moon test  --target native   # 30/30
 - `PostToolUseFailure` 只入库、不替换（安全默认）；`UserPromptSubmit` 不做召回提示（M2 范围）。
 - Pi 扩展尚未在真实 Pi 安装加载；`tests/m3-pi.ps1` 是 mock Pi API + 真实 CLI/daemon 的 harness。Pi 扩展 API 版本差异、`registerTool` schema 细节和事件对象字段需在真实 Pi 复核。
 - Pi 每次事件/工具调用都 spawn 原生 CLI；未做长连接/批处理优化（引擎无 Node 依赖的代价）。
-- DSH 插件（另一仓）尚未实现/切换。
+- DSH 伴生插件尚未安装进当前 DSH profile、也未在真实 DSH 中加载；`tests/m3-dsh.ps1` 是 mock DSH context + 真实 CLI/daemon 的 harness。仍需真实加载验证 DSH 对 raw ToolDefinition、schema、hooks 事件和 locale/icon 的接受情况。
+- DSH 伴生插件当前只覆盖工具面和 pre/post 工具 hooks；`SessionStart`/`UserPromptSubmit`/压缩生命周期未接。`dsh-context-enhance` 的 Provider 路线仍未实现/切换，与本伴生插件无关。
 - 上游 `context-mode@2.2.25` 基线尚未重新拉取；本机参考为缓存 2.2.24 与官方仓库文档。
 
 ## 5. 下一步
 
-真实 Claude Code / Codex / Pi 安装测试与真实 payload 录制（尤其 Codex feature 开关与 Pi 扩展 API）；DSH 在 `dsh-context-enhance` 切到本机 RPC；`setup`/打包（M5）把原生二进制放到宿主可发现的路径。
+真实 Claude Code / Codex / Pi / DSH 安装加载测试与真实 payload 录制（尤其 Codex feature 开关、Pi/DSH 扩展 API）；DSH 伴生插件由用户用 **Plugins → Add plugin** 安装后可做 live 验证；`dsh-context-enhance` 是另一条独立路线；`setup`/打包（M5）把原生二进制放到宿主可发现的路径。

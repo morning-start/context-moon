@@ -59,7 +59,8 @@
 | `context-moon` / `context-mode hook --agent <id>` | 读宿主 stdin payload → 规范化 RPC → 输出宿主响应；任何内部错误放行；也接受上游旧 `hook <platform> <event>` | 本仓库 CLI |
 | `context-moon` / `context-mode mcp`（或 `server`、bare-pipe） | MCP stdio 薄桥：把 MCP JSON-RPC 转发给 daemon；供 Claude Code/Codex 或 Pi 备选使用 | 本仓库 CLI |
 | Pi 扩展 | 在 Pi 进程内注册工具/监听事件 → 直接 RPC；避免每会话起桥进程 | 本仓库的 Pi 接入包 |
-| DSH 插件 | DSH 工具管线/宿主工具 → 直接 RPC；不启动每会话 MCP | **`dsh-context-enhance` 仓库** |
+| DSH 伴生插件 | DSH 工具管线/宿主工具 → `context-moon hook/tool` CLI 桥 → RPC；不启动每会话 MCP | 本仓库 `hosts/dsh/` |
+| DSH Provider（enhance 路线） | DSH 工具管线/Provider 工具面 → 直接 RPC；不启动每会话 MCP | **`dsh-context-enhance` 仓库** |
 | 原生插件配置 | Claude Code `/ Codex` 的 hooks/MCP 配置与 skills；只指向入口 | 本仓库接入包 |
 
 入口层不实现业务规则；它只做宿主事件名、字段、响应格式的映射。
@@ -203,7 +204,7 @@ DSH 侧现有实现（`dsh-context-enhance`，本机目录 `dsh-context-lighten`
    + `core/index`（分块写 `sources` / `chunks` / `chunks_tri` / `line_units`，FTS5 检索）。
 3. **最小 RPC**：`health`、`hook.post`（阈值 → 先提交入库 → 返回 replace）、`tool.call` 的 `ctx_index` / `ctx_search` / `ctx_resume(seq)`。
 4. **CLI 薄入口**：`context-moon` / `context-mode` 双名；`server|mcp` 的 MCP stdio 桥；`hook --agent dsh`。
-5. **DSH 接入切换**（在 `dsh-context-enhance` 做，不在本仓库）：`postExecute` → `hook.post`；`ctx_*` 工具 → `tool.call`；
+5. **DSH 接入切换**（`dsh-context-enhance` 的 Provider 路线在另一仓；本仓库另有独立伴生插件 `hosts/dsh/`，见 [HOSTS.md](HOSTS.md) §3.4.1）：`postExecute` → `hook.post`；`ctx_*` 工具 → `tool.call`；
    用现有的 DSH fixture/测试验证：超阈值结果被替换、`ctx_search` 能取回、非文本块保留、错误预览保留、
    daemon/DB 失败时原始结果原样放行、重启后索引仍在。
 

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Context Mode",
+    "description": "为 DeepSeek Harness 增加 context-moon 的 ctx_* 工具，并通过 hooks 把大的工具输出、无范围的大文件读取接到本机共享的 context-moon 引擎。需要 context-moon 在 PATH 上或设置 CONTEXT_MOON_BIN；与 dsh-context-enhance 无关。"
+  }
+}

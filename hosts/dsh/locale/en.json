@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Context Mode",
+    "description": "Adds context-moon's ctx_* tools to DeepSeek Harness and hooks large tool results and unbounded large-file reads into the shared local context-moon engine. Requires context-moon on PATH or CONTEXT_MOON_BIN; independent of dsh-context-enhance."
+  }
+}
