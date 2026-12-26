@@ -39,17 +39,25 @@ DSH 插件不在本仓库；它的代码在 `dsh-context-enhance`。
 
 目标：证明 MoonBit 原生形态能承载这个产品的最小要素，不写完整产品。
 
-- [ ] native 构建可产出 `context-moon` 可执行文件（Windows 优先）。
-- [ ] 确定双名分发方式：同一二进制按 `argv[0]` 分派，或发布两个入口（`context-moon` / `context-mode`）；
+- [x] native 构建可产出 `context-moon` 可执行文件（Windows 优先）。
+      — `moon.mod` 为 `preferred_target = "native"`；`cmd/context-moon` 产出 `context-moon.exe`。
+- [x] 确定双名分发方式：同一二进制按 `argv[0]` 分派，或发布两个入口（`context-moon` / `context-mode`）；
       验证两个名字启动到同一行为。
-- [ ] 选型并跑通**内嵌 SQLite + FTS5**（参考候选见 REFERENCES）；跑通建表到 schema v12、
+      — M0 采用同一二进制的文件副本 `context-mode.exe`；`cmd/context-moon/gate.ps1` 验证输出/退出码一致；安装别名留到 M5。
+- [x] 选型并跑通**内嵌 SQLite + FTS5**（参考候选见 REFERENCES）；跑通建表到 schema v12、
       `user_version` 检查、WAL、busy timeout、并发读写。
-- [ ] 读写一份上游生成的样本 `context.db`：读 `events/sources/chunks`；写入可验证的记录；
+      — vendored SQLite 3.49.1 + `SQLITE_ENABLE_FTS5`（`core/sqlite`、`core/store`）；`spike/sqlite_probe`、`spike/store_probe`、`spike/concurrent_probe`。
+- [x] 读写一份上游生成的样本 `context.db`：读 `events/sources/chunks`；写入可验证的记录；
       如果上游 Node 版本可运行，验证上游能读我们的写入。
-- [ ] 跑通本机用户级 IPC（Windows 命名管道、Unix socket 至少一个）+ 单实例锁 + 并发连接。
-- [ ] 记录 SQLite 绑定/打包方式的决定；如候选不满足 FTS5/本地构建，优先 vendored amalgamation。
+      — `tests/fixtures/upstream-v12/context.db`；`spike/schema_probe` + `tests/fixtures/verify_with_upstream.mjs`（`node:sqlite`）。
+- [x] 跑通本机用户级 IPC（Windows 命名管道、Unix socket 至少一个）+ 单实例锁 + 并发连接。
+      — `spike/ipc_probe/gate.ps1`（仅 Windows；Unix 尚未验证）。
+- [x] 记录 SQLite 绑定/打包方式的决定；如候选不满足 FTS5/本地构建，优先 vendored amalgamation。
+      — 见 [M0-FINDINGS.md](M0-FINDINGS.md) §2.1（`moonbitstack/moonsqlite` 因 `core/simd` 缺失被否；community 包无 FTS5）。
 
 验收：有可重复的 spike 代码/测试阅读记录（可留在实现分支或测试里）；不满足的项不进入 M1。
+
+> M0 状态（2026-12-26）：**已完成**。证据、命令和未验证项见 [M0-FINDINGS.md](M0-FINDINGS.md)。
 
 ### M1 — 共享核心竖切
 

@@ -14,7 +14,7 @@
 - [x] 5. 从空库按上游 DDL 建到 schema v12，并加 `core/store` 初始化接口 — gate: 新建空库后 `user_version=12`、必需表齐全、`integrity_check=ok`，能写入并读回 event/source/chunk | deps: 2
 - [x] 6. SQLite 跨进程并发写不损坏 — gate: 两个进程各写 N 行均成功、总数=2N、`integrity_check=ok` | deps: 5
 - [x] 7. 双名入口 `context-moon` / `context-mode` 启动到同一实现 — gate: 两个可执行名运行均 exit 0 且 `--version`/`--help` 行为一致 | deps: 1
-- [ ] 8. 固化 M0 结论并更新文档 — gate: 新增 `docs/M0-FINDINGS.md`、勾选 IMPLEMENTATION M0、`moon check`/`moon test` 通过、commit 完成 | deps: 3,4,5,6,7
+- [x] 8. 固化 M0 结论并更新文档 — gate: 新增 `docs/M0-FINDINGS.md`、勾选 IMPLEMENTATION M0、`moon check`/`moon test` 通过、commit 完成 | deps: 3,4,5,6,7 (entry 11)
 
 ## Dispatch
 | item | owner | write scope | wave | gate |
@@ -84,3 +84,16 @@
 - Did: 子代理写入 `cmd/context-moon/{moon.pkg,main.mbt,cli.mbt,cli_wbtest.mbt,gate.ps1,README.md,pkg.generated.mbti}`；我在合并树上独立跑 gate 与 `moon test cmd/context-moon --target native`。
 - Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File cmd\context-moon\gate.ps1` → gate exit=0，末行 `GATE_OK dual-name version=context-moon 0.1.0 sha256=D0F68BBF88ABF5091F8F0C60DC8F99559F4829937AE0D401AE99D59BD8568623`；`context-mode.exe --version` → `context-moon 0.1.0`，exit 0；`moon test cmd/context-moon --target native` → `Total tests: 8, passed: 8, failed: 0.`。
 - Outcome: done
+
+## 11. 固化 M0 结论并更新文档
+- Saw: M0 的 7 个验收点均已有实测证据；把结论、命令、决策与限制整理进新文件 `docs/M0-FINDINGS.md`；`IMPLEMENTATION.md` 的 M0 6 个复选框需要按实际结果勾选；`README.md` 文档地图需要加入该笔记。
+- Decided: 将 M0 标记为完成，但明确列出未验证项（IPC 还只是 spike、Unix 未做、fixture 用 2.2.24 生成待用 2.2.25 复核、schema 迁移未做）；不把 spike 代码当生产实现。
+- Did: 新增 `docs/M0-FINDINGS.md`；更新 `docs/IMPLEMENTATION.md` 的 M0 条（带证据链接与状态行）；更新 `docs/README.md` 索引；运行完整 check/test。
+- Evidence: `moon check --target native` → exit 0（`Finished. moon: no work to do`）；`moon test --target native` → `Total tests: 8, passed: 8, failed: 0.`，exit 0。此前各 gate：`cmd/context-moon/gate.ps1` → `GATE_OK ...`；`spike/ipc_probe/gate.ps1` → `GATE_OK (key=gate)`；`spike/concurrent_probe/gate.ps1` → `CONCURRENCY_GATE_OK`；`spike/store_probe` → `STORE_OK`；`checks`/schema/upstream reader 均通过（详见 M0-FINDINGS §1、§3）。
+- Outcome: done
+
+## Close
+- Gate: `moon check --target native` exit 0；`moon test --target native` → `Total tests: 8, passed: 8, failed: 0.`；五个 key gate 全部有记录：`cmd/context-moon/gate.ps1` → `GATE_OK`、`spike/ipc_probe/gate.ps1` → `GATE_OK (key=gate)`、`spike/concurrent_probe/gate.ps1` → `CONCURRENCY_GATE_OK`、`spike/store_probe` → `STORE_OK`、`spike/sqlite_probe` → `SPIKE_OK`；`schema_probe` → `SCHEMA_OK`；`verify_with_upstream.mjs` → `UPSTREAM_READER_OK`；`compare_schema.mjs` → `SCHEMA_MATCH_OK`。
+- Criteria: (1) native 目标 + 可运行 exe ✓；(2) 内嵌 SQLite+FTS5（porter/unicode61、trigram、fts5vocab、WAL、busy_timeout、事务、绑定）✓；(3) schema v12 空库建表、上游 v12 样本库读取、我们写入被 node:sqlite 读回、integrity ok ✓；(4) Windows 用户级命名管道 + 单实例 + 并发连接 + 重启清理 ✓；(5) M0 笔记/IMPLEMENTATION 勾选/check/test/commit ✓。
+- Dead ends: `moonbitstack/moonsqlite`/`moondb` 依赖 `moonbase` 要求 `moonbitlang/core/simd`（当前 core 没有；降级版本也失败或语法不兼容）；`moonbit-community/sqlite3@0.2.5` 可编译但未启用 FTS5；IPC spike 的 `advapi32` 链接问题用 `#pragma comment(lib, "advapi32.lib")` 解决；`moon run` 不能一边运行服务端一边重链同一 exe（gate 改用构建产物）；WAL 文件在干净关闭后消失，不能作为断言。
+- Unverified: 上游 `context-mode@2.2.25` 尚未重新生成 fixture（当前 fixture 由缓存 2.2.24 生成，两者都报 v12、DDL 比较 15 对象 0 差异）；Unix domain socket/macOS 未验证；Win32 管道的跨用户 ACL 拒绝未实测；仅 2 个客户端/2 个 writer 的测试，无压力/长跑；生产 daemon/RPC/工具/索引/会话不在 M0 范围，尚未实现；IPC 协议解析仍在 spike 的 C 线程内，需在 M1 产品化时迁回。
