@@ -1,0 +1,11 @@
+{
+  "name": "context-mode",
+  "version": "0.1.0",
+  "description": "Context window saver: local shared Context Mode engine with FTS5 search and session continuity.",
+  "hooks": "./.codex-plugin/hooks.json",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "context-mode",
+    "category": "Productivity"
+  }
+}

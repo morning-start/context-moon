@@ -1,0 +1,16 @@
+import { DatabaseSync } from 'node:sqlite';
+const db = new DatabaseSync(process.argv[2], { readOnly: true });
+let bad = 0; const check = (c,n) => { console.log((c?'PASS ':'FAIL ')+n); if(!c) bad++; };
+const one = (sql, ...p) => db.prepare(sql).get(...p);
+check(one("SELECT count(*) c FROM events WHERE session_id='claude-session' AND kind='prompt' AND body LIKE '%claude prompt hook test%'").c === 1, 'claude_user_prompt_event');
+check(one("SELECT count(*) c FROM events WHERE session_id='codex-session' AND kind='prompt' AND body LIKE '%codex prompt hook test%'").c === 1, 'codex_user_prompt_event');
+check(one("SELECT count(*) c FROM sources WHERE session_id='hook-session' AND label LIKE 'context-moon:post:Bash:%'").c >= 1, 'claude_posttooluse_indexed');
+check(one("SELECT count(*) c FROM events WHERE session_id='hook-session' AND kind='cmd'").c >= 1, 'claude_posttooluse_event');
+const fail = one("SELECT * FROM sources WHERE session_id='failure-session'");
+check(!!fail && String(fail.label).endsWith(':error') && fail.bytes_total > 4096, 'claude_failure_indexed');
+check(one("SELECT count(*) c FROM events WHERE session_id='failure-session' AND kind='cmd'").c === 1, 'claude_failure_event');
+check(one("SELECT count(*) c FROM sources WHERE session_id='codex-session' AND label LIKE 'context-moon:post:Bash:%'").c === 1, 'codex_posttooluse_indexed');
+check(one("SELECT count(*) c FROM chunks WHERE chunks MATCH 'codexbigtoken'").c > 0, 'codex_posttooluse_fts');
+check(one("SELECT count(*) c FROM events WHERE session_id='codex-session' AND kind='cmd'").c === 1, 'codex_posttooluse_event');
+check(one('PRAGMA integrity_check').integrity_check === 'ok', 'integrity_check_ok');
+db.close(); if (bad) process.exit(1); console.log('M3_HOOKS_DB_OK');

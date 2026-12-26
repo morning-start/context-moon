@@ -1,0 +1,19 @@
+{
+  "name": "context-mode",
+  "version": "0.1.0",
+  "description": "Context window saver: local shared Context Mode engine with FTS5 search and session continuity.",
+  "author": {
+    "name": "context-moon"
+  },
+  "hooks": "./hooks/hooks.json",
+  "mcpServers": {
+    "context-mode": {
+      "command": "context-moon",
+      "args": [
+        "mcp",
+        "--agent",
+        "claude-code"
+      ]
+    }
+  }
+}
