@@ -1,6 +1,8 @@
 .DS_Store
 _build/
 target/
+*.db-wal
+*.db-shm
 target
 .mooncakes/
 .moonagent/
