@@ -182,13 +182,13 @@ fn run_mcp(args : Array[String]) -> Int32 {
         let name = match opt_string(params, "name") { Some(n) => n; None => "" }
         let arguments = match params.get("arguments") { Some(a) => a; None => json_obj([]) }
         let payload = json_obj([("name", Json::string(name)), ("arguments", arguments)])
-        let tool_result : Json? = try {
-          Some(rpc_call(args, "tool.call", host, session_id, cwd, cwd, payload))
+        let tool_outcome : (Json?, String) = try {
+          (Some(rpc_call(args, "tool.call", host, session_id, cwd, cwd, payload)), "")
         } catch {
-          RpcError(_) => None
+          RpcError(m) => (None, m)
         }
-        match tool_result {
-          Some(result) => {
+        match tool_outcome {
+          (Some(result), _) => {
             let result_map = match result { Json::Object(m) => m; _ => Map::from_array([]) }
             let text = match opt_string(result_map, "text") { Some(t) => t; None => "" }
             let is_error = match result_map.get("isError") { Some(Json::True) => true; _ => false }
@@ -201,11 +201,11 @@ fn run_mcp(args : Array[String]) -> Int32 {
               ])),
             ])
           }
-          None => json_obj([
+          (None, message) => json_obj([
             ("jsonrpc", Json::string("2.0")),
             ("id", id),
             ("result", json_obj([
-              ("content", Json::array([json_obj([("type", Json::string("text")), ("text", Json::string("daemon unavailable"))])])),
+              ("content", Json::array([json_obj([("type", Json::string("text")), ("text", Json::string(if message == "" { "daemon unavailable" } else { message }))])])),
               ("isError", Json::boolean(true)),
             ])),
           ])

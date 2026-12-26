@@ -47,3 +47,51 @@ MOONBIT_FFI_EXPORT int64_t cm_daemon_file_size(moonbit_bytes_t path) {
   free(wp);
   return result;
 }
+static volatile LONG g_idle_active = 0;
+static volatile LONG g_idle_ms = 0;
+static volatile ULONGLONG g_idle_last = 0;
+
+static DWORD WINAPI cm_idle_watchdog(LPVOID unused) {
+  (void)unused;
+  for (;;) {
+    Sleep(100);
+    LONG idle = g_idle_ms;
+    if (idle <= 0) continue;
+    if (g_idle_active == 0 && g_idle_last != 0 && (GetTickCount64() - g_idle_last) >= (ULONGLONG)idle) {
+      ExitProcess(0);
+    }
+  }
+  return 0;
+}
+
+MOONBIT_FFI_EXPORT void cm_daemon_idle_start(int32_t ms) {
+  g_idle_ms = ms;
+  g_idle_last = GetTickCount64();
+  if (ms > 0) { CreateThread(NULL, 0, cm_idle_watchdog, NULL, 0, NULL); }
+}
+
+MOONBIT_FFI_EXPORT void cm_daemon_idle_enter(void) {
+  InterlockedIncrement(&g_idle_active);
+  g_idle_last = GetTickCount64();
+}
+
+MOONBIT_FFI_EXPORT void cm_daemon_idle_leave(void) {
+  g_idle_last = GetTickCount64();
+  InterlockedDecrement(&g_idle_active);
+}
+
+MOONBIT_FFI_EXPORT void cm_daemon_write_file(moonbit_bytes_t path, moonbit_bytes_t text) {
+  int32_t plen = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)plen + 1);
+  if (p == NULL) return;
+  if (plen > 0) memcpy(p, path, (size_t)plen);
+  p[plen] = '\0';
+  wchar_t *wp = utf8_to_wide_d(p);
+  free(p);
+  if (wp == NULL) return;
+  FILE *f = _wfopen(wp, L"wb");
+  free(wp);
+  if (f == NULL) return;
+  fwrite(text, 1, (size_t)Moonbit_array_length(text), f);
+  fclose(f);
+}

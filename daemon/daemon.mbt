@@ -4,6 +4,15 @@ extern "c" fn cm_daemon_append_raw(path : Bytes, text : Bytes) = "cm_daemon_appe
 ///|
 #borrow(path)
 extern "c" fn cm_daemon_file_size_raw(path : Bytes) -> Int64 = "cm_daemon_file_size"
+///|
+#borrow(path, text)
+extern "c" fn cm_daemon_write_file_raw(path : Bytes, text : Bytes) = "cm_daemon_write_file"
+///|
+extern "c" fn cm_daemon_idle_start_raw(ms : Int32) = "cm_daemon_idle_start"
+///|
+extern "c" fn cm_daemon_idle_enter_raw() = "cm_daemon_idle_enter"
+///|
+extern "c" fn cm_daemon_idle_leave_raw() = "cm_daemon_idle_leave"
 
 ///|
 pub(all) suberror DaemonError {
@@ -77,11 +86,53 @@ fn req_string(map : Map[String, Json], key : String) -> String raise DaemonError
 }
 
 ///|
+let store_cache : Map[String, @store.Store] = Map::from_array([])
+///|
+let store_order : Array[String] = []
+///|
+let max_store_pool : Int32 = 4
+
+///|
+fn close_pool() -> Unit {
+  for key in store_order {
+    match store_cache.get(key) {
+      Some(store) => store.close() catch { @store.StoreError(_) => () }
+      None => ()
+    }
+  }
+  store_order.clear()
+  store_cache.clear()
+}
+
+///|
 fn open_project(project_root : String) -> (@project.Project, @store.Store) raise DaemonError {
   let project = @project.resolve(project_root) catch { @project.ProjectError(m) => raise DaemonError(m) }
   let dir = data_root() + "/projects/" + project.project_key
   @ipc.ensure_dir(dir) catch { @ipc.IpcError(m) => raise DaemonError(m) }
+  // Upstream-compatible live owner marker: owners/<serverId>.pid containing this PID.
+  let owners = dir + "/owners"
+  @ipc.ensure_dir(owners) catch { @ipc.IpcError(m) => raise DaemonError(m) }
+  let owner_file = owners + "/context-moon-" + @ipc.process_id().to_string() + ".pid"
+  cm_daemon_write_file_raw(@utf8.encode(owner_file), @utf8.encode(@ipc.process_id().to_string()))
+  match store_cache.get(project.project_key) {
+    Some(store) => {
+      log_line("store pool hit " + project.project_key)
+      return (project, store)
+    }
+    None => ()
+  }
+  if store_order.length() >= max_store_pool {
+    let old = store_order.remove(0)
+    log_line("store pool evict " + old)
+    match store_cache.remove_and_get(old) {
+      Some(store) => store.close() catch { @store.StoreError(_) => () }
+      None => ()
+    }
+  }
   let store = @store.Store::open(dir + "/context.db") catch { @store.StoreError(m) => raise DaemonError(m) }
+  log_line("store pool open " + project.project_key)
+  store_cache.set(project.project_key, store)
+  store_order.push(project.project_key)
   (project, store)
 }
 
@@ -138,7 +189,6 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
     @index.IndexError(m) => { log_line("hook.post index failed: " + m); false }
   }
   if !indexed {
-    store.close() catch { @store.StoreError(_) => () }
     return json_obj([("decision", Json::string("allow")), ("meta", json_obj([("indexed", Json::boolean(false))]))]).stringify()
   }
   let mut pointer = "context-mode: " + tool + " output was " + bytes.to_string() + " bytes. The full output was indexed as \"" + label + "\". Use ctx_search with queries describing what you need; the full output remains in the local Context Mode index."
@@ -151,11 +201,9 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
   } catch {
     DaemonError(m) => {
       log_line("hook.post event insert failed: " + m)
-      store.close() catch { @store.StoreError(_) => () }
       return json_obj([("decision", Json::string("allow")), ("meta", json_obj([("indexed", Json::boolean(false))]))]).stringify()
     }
   }
-  store.close() catch { @store.StoreError(_) => () }
   json_obj([
     ("decision", Json::string("replace")),
     ("text", Json::string(pointer)),
@@ -208,7 +256,6 @@ fn handle_session(op : String, host : String, session_id : String, project_root 
   } else {
     json_obj([])
   }
-  store.close() catch { @store.StoreError(_) => () }
   result.stringify()
 }
 
@@ -220,11 +267,9 @@ fn handle_tool_call(host : String, session_id : String, worktree : String, paylo
   let (project, store) = open_project(worktree)
   let result = @tools.call(store, session_id, project.worktree, host, name, arguments) catch {
     @tools.ToolError(m) => {
-      store.close() catch { @store.StoreError(_) => () }
       raise DaemonError(m)
     }
   }
-  store.close() catch { @store.StoreError(_) => () }
   json_obj([("text", Json::string(result.text)), ("isError", Json::boolean(result.is_error))]).stringify()
 }
 
@@ -234,6 +279,8 @@ fn dispatch(line : String) -> (String, Bool) {
   let map = match parsed { Json::Object(m) => m; _ => return (err_response("", "BAD_REQUEST", "request must be a JSON object"), false) }
   let id = match opt_string(map, "id") { Some(s) => s; None => "" }
   let op = match opt_string(map, "op") { Some(s) => s; None => return (err_response(id, "BAD_REQUEST", "missing op"), false) }
+  let version_ok = match map.get("v") { Some(Json::Number(n, ..)) => n == 1.0; None => true; _ => false }
+  if !version_ok { return (err_response(id, "UNSUPPORTED_VERSION", "unsupported protocol version; expected 1"), false) }
   if op == "health" {
     let result = json_obj([
       ("version", Json::string("0.1.0")),
@@ -267,7 +314,10 @@ fn dispatch(line : String) -> (String, Bool) {
       handle_session(op, host, session_id, project_root, payload)
     }
   } catch {
-    DaemonError(m) => return (err_response(id, "INTERNAL", m), false)
+    DaemonError(m) => {
+      log_line("request error: " + m + " op=" + op)
+      return (err_response(id, "INTERNAL", m), false)
+    }
   }
   (ok_response(id, @json.parse(result) catch { _ => Json::object(Map::from_array([])) }), false)
 }
@@ -292,6 +342,8 @@ pub fn run() -> Int32 {
   }
   ensure_runtime_dirs() catch { DaemonError(m) => { println("DAEMON_ERROR stage=dir " + m); @ipc.lock_release(); return 4 } }
   let listener = @ipc.listen(names.pipe) catch { @ipc.IpcError(m) => { println("DAEMON_ERROR stage=listen " + m); @ipc.lock_release(); return 5 } }
+  let idle_ms : Int32 = match @env.get_env_var("CONTEXT_MOON_IDLE_MS") { Some(s) => try { @string.parse_int(s) } catch { _ => 1800000 }; None => 1800000 }
+  cm_daemon_idle_start_raw(idle_ms)
   println("DAEMON_LISTENING pipe=" + names.pipe)
   log_line("daemon listening " + names.pipe)
   let mut terminate = false
@@ -308,8 +360,10 @@ pub fn run() -> Int32 {
         None => open = false
         Some(line) => {
           if line != "" {
+            cm_daemon_idle_enter_raw()
             let (response, shutdown) = dispatch(line)
             @ipc.write_line(conn, response) catch { @ipc.IpcError(m) => { log_line("write failed: " + m); open = false } }
+            cm_daemon_idle_leave_raw()
             if shutdown { terminate = true; open = false }
           }
         }
@@ -318,6 +372,7 @@ pub fn run() -> Int32 {
     @ipc.disconnect(conn)
   }
   @ipc.close_listener(listener)
+  close_pool()
   @ipc.lock_release()
   0
 }

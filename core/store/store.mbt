@@ -37,7 +37,28 @@ pub fn Store::open(path : String) -> Store raise StoreError {
   db.busy_timeout(5000)
   let version = scalar_int(db, "PRAGMA user_version") catch { @sqlite.SqliteError(msg) => { db.close() catch { _ => () }; raise StoreError(msg) } }
   if version == 0L {
-    db.exec(schema_v12) catch { @sqlite.SqliteError(msg) => { db.close() catch { _ => () }; raise StoreError("schema init failed: " + msg) } }
+    // Another process may be initializing the same fresh DB; serialize schema creation
+    // and re-check under the write lock before executing the non-idempotent DDL.
+    db.exec("BEGIN IMMEDIATE") catch { @sqlite.SqliteError(msg) => { db.close() catch { _ => () }; raise StoreError(msg) } }
+    let locked_version = scalar_int(db, "PRAGMA user_version") catch { @sqlite.SqliteError(msg) => { db.exec("ROLLBACK") catch { _ => () }; db.close() catch { _ => () }; raise StoreError(msg) } }
+    if locked_version == 0L {
+      db.exec(schema_v12) catch {
+        @sqlite.SqliteError(msg) => {
+          db.exec("ROLLBACK") catch { _ => () }
+          db.close() catch { _ => () }
+          raise StoreError("schema init failed: " + msg)
+        }
+      }
+      db.exec("COMMIT") catch {
+        @sqlite.SqliteError(msg) => {
+          db.exec("ROLLBACK") catch { _ => () }
+          db.close() catch { _ => () }
+          raise StoreError("schema init commit failed: " + msg)
+        }
+      }
+    } else {
+      db.exec("COMMIT") catch { @sqlite.SqliteError(msg) => { db.close() catch { _ => () }; raise StoreError(msg) } }
+    }
     let after = scalar_int(db, "PRAGMA user_version") catch { @sqlite.SqliteError(msg) => { db.close() catch { _ => () }; raise StoreError(msg) } }
     if after != SCHEMA_VERSION.to_int64() {
       db.close() catch { _ => () }
