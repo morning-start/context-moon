@@ -3,11 +3,6 @@
 //
 // To add a dependency, run this command in your terminal:
 //   moon add moonbitlang/x
-//
-// Or manually declare it in `import`, for example:
-// import {
-//   "moonbitlang/x@0.4.6",
-// }
 
 name = "morning-start/context-moon"
 

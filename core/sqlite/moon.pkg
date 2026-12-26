@@ -1,0 +1,9 @@
+options(
+  "native-stub": ["amalgamation.c", "shim.c"],
+)
+
+supported_targets = "native"
+
+import {
+  "moonbitlang/core/encoding/utf8" @utf8,
+}

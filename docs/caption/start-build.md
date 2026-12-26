@@ -8,7 +8,7 @@
 
 ## Plan
 - [x] 1. 把模板切到 native 目标并验证最小可执行文件 — gate: `moon.mod` 为 `preferred_target = "native"`，`moon build --target native` 退出 0 且产出 exe
-- [ ] 2. 选定并跑通内嵌 SQLite + FTS5 绑定（倾向 `moonbitstack/moonsqlite`，不满足则 vendored amalgamation + C FFI，记录取舍）— gate: spike 程序退出 0，打印 sqlite 版本并证明 FTS5 porter/trigram/fts5vocab、WAL、busy_timeout、事务、参数绑定全通过 | deps: 1
+- [x] 2. 选定并跑通内嵌 SQLite + FTS5 绑定（倾向 `moonbitstack/moonsqlite`，不满足则 vendored amalgamation + C FFI，记录取舍）— gate: spike 程序退出 0，打印 sqlite 版本并证明 FTS5 porter/trigram/fts5vocab、WAL、busy_timeout、事务、参数绑定全通过 | deps: 1
 - [ ] 3. 用上游 context-mode 生成/固化 schema v12 样本库并验证双向读写 — gate: 样本 `user_version=12`；我们的读取程序读出 events/sources/chunks；我们的写入经上游 reader（或上游 CLI/内部查询）读回；`PRAGMA integrity_check` ok | deps: 2
 - [ ] 4. 跑通当前用户级本机 IPC（Windows 命名管道）+ 单实例 + 并发连接 — gate: 两个并发客户端均收到正确响应；第二个 daemon 启动被单实例锁拒绝；退出后锁/端点可清理 | deps: 1
 - [ ] 5. 固化 M0 结论并更新文档、提交 — gate: 新增 M0 笔记（选型、命令、输出、未决项）并勾选 IMPLEMENTATION M0；`moon check`/`moon test` 通过；commit 完成 | deps: 2,3,4
@@ -35,4 +35,10 @@
 - Decided: 只把 `preferred_target` 改为 `native` 并验证产物可运行，模板代码保持不动（M0 只验证底座）。
 - Did: 编辑 `moon.mod`；运行 `moon build --target native` 并执行生成的 exe。
 - Evidence: `moon.mod` → `preferred_target = "native"`；命令输出 `Artifacts: morning-start/context-moon/cmd/main native ... main.exe`，build exit=0；exe 174592 bytes，运行输出 `Hello`。
+- Outcome: done
+## 4. 内嵌 SQLite + FTS5 选型与验证
+- Saw: `moon add moonbitstack/moonsqlite` 解析到 `moonsqlite 0.5.3` → `moondb 0.5.3` → `moonbase 0.8.0`，构建报 `Cannot find import 'moonbitlang/core/simd'`（本机 core 无 `simd`）；降到 `moonsqlite 0.4.2` + `moondb 0.3.2` 报 `#derive` 语法错误（旧语法与当前编译器不兼容）；`moondb 0.4.0/0.4.6/0.5.2` 均经 `moonbase 0.5.2–0.7.0` 报同一个 `core/simd` 缺失。`moonbit-community/sqlite3@0.2.5` 能编译运行（`sqlite_version=3.49.1`），但 `PRAGMA compile_options` 只有 `THREADSAFE=1`，`CREATE VIRTUAL TABLE ... USING fts5` 报错，未启用 FTS5。
+- Decided: 按 IMPLEMENTATION.md 的备选路线走 **vendored SQLite amalgamation + 自写最小 C FFI**；把 `moonbit-community/sqlite3` 里的 SQLite 3.49.1 公有领域 amalgamation 复制到 `core/sqlite/`，用 `amalgamation.c` 以 `SQLITE_ENABLE_FTS5` 编译，`shim.c` 提供最小 native FFI，MoonBit 侧 `sqlite.mbt` 做薄封装；不依赖 moonbase/moondb。
+- Did: 新增 `core/sqlite/{sqlite3.c,sqlite3.h,amalgamation.c,shim.c,sqlite.mbt,moon.pkg,README.md}`；新增 probe `spike/sqlite_probe/{main.mbt,moon.pkg}`；`moon.mod` 移除临时第三方依赖；删除旧 `spike/sqlite`。
+- Evidence: `moon run --target native spike/sqlite_probe -- _build/spike-sqlite.db` 退出 0，输出：`sqlite_version=3.49.1`、`PASS fts5_porter_unicode61`、`PASS fts5_trigram`、`PASS fts5vocab`、`journal_mode=wal`、`PASS wal`、`PASS busy_timeout`、`PASS user_version`、`PASS tx_rollback`、`PASS tx_commit`、`PASS param_binding`、`SPIKE_OK`。
 - Outcome: done
