@@ -1,0 +1,1 @@
+{"session_id":"official-claude-session","transcript_path":"C:/Users/Hanes/AppData/Local/Temp/official-claude-transcript.jsonl","cwd":"E:/Workplace/AI/context-moon","prompt_id":"prompt-official-1","permission_mode":"default","effort":{"level":"low"},"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"_build/m2/big.txt"},"tool_use_id":"toolu_official_2"}

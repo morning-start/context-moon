@@ -162,6 +162,93 @@ fn preview(text : String, max_bytes : Int32) -> String {
 }
 
 ///|
+///|
+fn stable_json(value : Json) -> String {
+  match value {
+    Json::Array(items) => {
+      let parts : Array[String] = []
+      for item in items { parts.push(stable_json(item)) }
+      "[" + parts.join(",") + "]"
+    }
+    Json::Object(m) => {
+      let keys : Array[String] = []
+      for k in m.keys() { keys.push(k) }
+      let sorted : Array[String] = []
+      for k in keys {
+        let mut pos = sorted.length()
+        sorted.push(k)
+        while pos > 0 && sorted[pos - 1] > sorted[pos] {
+          let tmp = sorted[pos - 1]
+          sorted[pos - 1] = sorted[pos]
+          sorted[pos] = tmp
+          pos -= 1
+        }
+      }
+      let parts : Array[String] = []
+      for k in sorted {
+        match m.get(k) {
+          Some(v) => parts.push(Json::string(k).stringify() + ":" + stable_json(v))
+          None => ()
+        }
+      }
+      "{" + parts.join(",") + "}"
+    }
+    _ => value.stringify()
+  }
+}
+
+///|
+fn tool_path_of(map : Map[String, Json]) -> String {
+  for k in ["file_path", "path", "absolute_path", "filePath"] {
+    match map.get(k) {
+      Some(Json::String(s)) => return s
+      _ => ()
+    }
+  }
+  ""
+}
+
+///|
+fn exit_code_of(text : String) -> Int64 {
+  let prefix = "Exit code "
+  let mut first = ""
+  for line in text.split("\n") {
+    first = line.to_string()
+    break
+  }
+  if !first.has_prefix(prefix) { return -1L }
+  let rest = first.substring(start=prefix.length())
+  let mut n : Int64 = 0L
+  let mut digits = 0
+  for ch in rest {
+    if ch < '0' || ch > '9' { break }
+    n = n * 10L + (ch.to_int() - '0'.to_int()).to_int64()
+    digits += 1
+  }
+  if digits == 0 { -1L } else { n }
+}
+
+///|
+fn insert_toolerr_event(store : @store.Store, session_id : String, worktree : String, agent : String, tool : String, key : String, path : String, exit_code : Int64, body : String, bytes : Int64, returned_bytes : Int64) -> Unit raise DaemonError {
+  let now = @env.now().reinterpret_as_int64()
+  let stmt = store.prepare("INSERT INTO events(session_id, worktree, agent, kind, tool, key, path, ok, exit_code, bytes, body, turn, sandbox_bytes, returned_bytes, created_at, accessed_at) VALUES (?, ?, ?, 'toolerr', ?, ?, ?, 0, ?, ?, ?, 0, ?, ?, ?, ?)") catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(1, session_id) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(2, worktree) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(3, agent) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(4, tool) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(5, key) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(6, path) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(7, exit_code) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(8, bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(9, body) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(10, bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(11, returned_bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(12, now) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(13, now) catch { @store.StoreError(m) => raise DaemonError(m) }
+  let _ = stmt.step() catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.finalize()
+}
+
 fn insert_cmd_event(store : @store.Store, session_id : String, worktree : String, agent : String, tool : String, body : String, bytes : Int64, returned_bytes : Int64, is_error : Bool) -> Unit raise DaemonError {
   let now = @env.now().reinterpret_as_int64()
   let kind = if is_error { "toolerr" } else { "cmd" }
@@ -190,6 +277,10 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
   let text = match opt_string(map, "text") { Some(s) => s; None => raise DaemonError("payload.text is required") }
   let is_error = match map.get("isError") { Some(Json::True) => true; _ => false }
   let call_id = match opt_string(map, "callId") { Some(s) if s != "" => s; _ => @env.now().to_string() }
+  let input_map = match map.get("tool_input") { Some(Json::Object(m)) => m; _ => Map::from_array([]) }
+  let path = tool_path_of(input_map)
+  let key = if is_error { tool + ":" + stable_json(Json::object(input_map)) } else { "" }
+  let exit_code = exit_code_of(text)
   let bytes = bytes_of(text)
   if bytes <= replace_trigger_bytes && !is_error {
     return json_obj([("decision", Json::string("allow"))]).stringify()
@@ -197,7 +288,7 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
   let (project, store) = open_project(project_root)
   if bytes <= replace_trigger_bytes {
     try {
-      insert_cmd_event(store, session_id, project.worktree, host, tool, text, bytes, bytes, true)
+      insert_toolerr_event(store, session_id, project.worktree, host, tool, key, path, exit_code, text, bytes, bytes)
     } catch {
       DaemonError(m) => log_line("hook.post event insert failed: " + m)
     }
@@ -219,7 +310,11 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
   }
   let returned = if is_error { bytes } else { bytes_of(pointer) }
   try {
-    insert_cmd_event(store, session_id, project.worktree, host, tool, text, bytes, returned, is_error)
+    if is_error {
+      insert_toolerr_event(store, session_id, project.worktree, host, tool, key, path, exit_code, text, bytes, returned)
+    } else {
+      insert_cmd_event(store, session_id, project.worktree, host, tool, text, bytes, returned, false)
+    }
   } catch {
     DaemonError(m) => {
       log_line("hook.post event insert failed: " + m)

@@ -17,6 +17,7 @@
 | `tests/m3-pi.ps1` + fixtures | mock Pi harness 实测扩展事件、工具注册/调用与 DB/FTS 副作用 |
 | `tests/m3-dsh.ps1` + fixtures | mock DSH context harness 实测 bundle 元数据、工具注册、pre/post hooks 与 DB/FTS 副作用 |
 | `tests/m3-dsh-sandbox.ps1` + `tests/fixtures/dsh-sandbox-probe/` | 隔离 `DSH_HOME` + shipped `headless` profile 中真实启动 DSH，安装 bundle 后验证 `ctx_*` 注册、pre/post hooks 和 `ctx_search` |
+| `tests/m3-upstream-replay.ps1` + `tests/fixtures/official/` | 官方 Claude 2.1.283 / Codex 0.156.1 字段形状的 host payload replay；覆盖 allow/deny/replace/无 replace、hint once、unknown agent、toolerr 元数据 |
 
 ## 2. 事件与响应映射
 
@@ -41,6 +42,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-hooks.ps1   # M3_HO
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-pi.ps1       # M3_PI_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-dsh.ps1      # M3_DSH_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-dsh-sandbox.ps1 # M3_DSH_SANDBOX_OK
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-upstream-replay.ps1 # M3_UPSTREAM_REPLAY_OK
 moon check --target native   # exit 0
 moon test  --target native   # 30/30
 ```

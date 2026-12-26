@@ -1,0 +1,1 @@
+{"session_id":"official-claude-session","transcript_path":"C:/Users/Hanes/AppData/Local/Temp/official-claude-transcript.jsonl","cwd":"E:/Workplace/AI/context-moon","prompt_id":"prompt-official-1","permission_mode":"default","effort":{"level":"low"},"hook_event_name":"UserPromptSubmit","prompt":"Run exactly one Bash command: echo official-replay. Then stop."}

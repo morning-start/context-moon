@@ -1,0 +1,17 @@
+import { DatabaseSync } from 'node:sqlite';
+const db = new DatabaseSync(process.argv[2], { readOnly: true });
+let bad = 0; const check = (c,n) => { console.log((c?'PASS ':'FAIL ')+n); if(!c) bad++; };
+const one = (sql, ...p) => db.prepare(sql).get(...p);
+check(one("SELECT count(*) c FROM events WHERE session_id='official-claude-session' AND kind='prompt' AND body LIKE '%official-replay%'").c === 1, 'replay_claude_prompt');
+check(one("SELECT count(*) c FROM events WHERE session_id='official-codex-session' AND kind='prompt' AND body LIKE '%official-replay%'").c === 1, 'replay_codex_prompt');
+check(one("SELECT count(*) c FROM sources WHERE session_id='official-claude-session' AND label LIKE 'context-moon:post:Bash:%'").c === 1, 'replay_claude_post_indexed');
+check(one("SELECT count(*) c FROM sources WHERE session_id='official-codex-session' AND label LIKE 'context-moon:post:Bash:%'").c === 1, 'replay_codex_post_indexed');
+check(one("SELECT count(*) c FROM chunks WHERE chunks MATCH 'officialreplaytoken'").c > 0, 'replay_claude_fts');
+check(one("SELECT count(*) c FROM chunks WHERE chunks MATCH 'officialcodextoken'").c > 0, 'replay_codex_fts');
+const err = one("SELECT kind, ok, key, path, exit_code FROM events WHERE session_id='official-failure-session'");
+check(!!err && err.kind === 'toolerr' && err.ok === 0, 'replay_small_toolerr');
+check(!!err && err.key === 'Grep:{"path":"lib","pattern":"y"}', 'replay_toolerr_stable_key');
+check(!!err && err.path === 'lib', 'replay_toolerr_path');
+check(!!err && err.exit_code === 2, 'replay_toolerr_exit_code');
+check(one('PRAGMA integrity_check').integrity_check === 'ok', 'replay_integrity');
+db.close(); if (bad) process.exit(1); console.log('M3_UPSTREAM_REPLAY_DB_OK');

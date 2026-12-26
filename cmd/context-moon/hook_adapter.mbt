@@ -258,11 +258,13 @@ fn run_hook(args : Array[String]) -> Int32 {
   let text = match tool_response { Some(v) => extract_text(v); None => "" }
   if text == "" { return 0 }
   let is_error = result_is_error(event, tool_response)
+  let input_map = field_object(map, ["tool_input", "toolInput", "toolArgs", "input", "args"])
   let payload = json_obj([
     ("tool", Json::string(tool)),
     ("text", Json::string(text)),
     ("isError", Json::boolean(is_error)),
     ("callId", Json::string(call_id)),
+    ("tool_input", Json::object(input_map)),
   ])
   let result : Json? = try {
     Some(rpc_call(args, "hook.post", host, session_id, cwd, cwd, payload))
