@@ -229,6 +229,60 @@ fn exit_code_of(text : String) -> Int64 {
 }
 
 ///|
+fn is_edit_tool(tool : String) -> Bool {
+  let lower = tool.to_lower()
+  lower == "edit" || lower == "write" || lower == "multiedit" || lower == "notebookedit" || lower == "apply_patch" || lower == "edit_file" || lower == "write_file" || lower == "str_replace_editor" || lower == "create_file"
+}
+
+///|
+fn is_shell_tool(tool : String) -> Bool {
+  let lower = tool.to_lower()
+  lower == "bash" || lower == "powershell" || lower == "shell" || lower == "run_shell_command" || lower == "exec_command" || lower == "terminal" || lower == "execute_command"
+}
+
+///|
+fn tool_command_of(map : Map[String, Json]) -> String {
+  for k in ["command", "cmd", "code"] {
+    match map.get(k) {
+      Some(Json::String(s)) => return s
+      _ => ()
+    }
+  }
+  ""
+}
+
+///|
+/// Quote-aware whitespace folding outside quotes, matching the journal command key.
+fn canonical_command(code : String) -> String {
+  let sb = StringBuilder()
+  let mut quote : Int = 0
+  let mut escaped = false
+  let mut gap = false
+  for ch in code {
+    let c = ch.to_int()
+    if quote == 0 && !escaped && (c == 32 || c == 9 || c == 10 || c == 13) {
+      if sb.to_string().length() > 0 { gap = true }
+      continue
+    }
+    if gap {
+      sb.write_char(' ')
+      gap = false
+    }
+    sb.write_char(ch)
+    if escaped {
+      escaped = false
+    } else if c == 92 && quote != 39 {
+      escaped = true
+    } else if quote == 0 && (c == 39 || c == 34) {
+      quote = c
+    } else if c == quote {
+      quote = 0
+    }
+  }
+  sb.to_string()
+}
+
+///|
 fn insert_toolerr_event(store : @store.Store, session_id : String, worktree : String, agent : String, tool : String, key : String, path : String, exit_code : Int64, body : String, bytes : Int64, returned_bytes : Int64) -> Unit raise DaemonError {
   let now = @env.now().reinterpret_as_int64()
   let stmt = store.prepare("INSERT INTO events(session_id, worktree, agent, kind, tool, key, path, ok, exit_code, bytes, body, turn, sandbox_bytes, returned_bytes, created_at, accessed_at) VALUES (?, ?, ?, 'toolerr', ?, ?, ?, 0, ?, ?, ?, 0, ?, ?, ?, ?)") catch { @store.StoreError(m) => raise DaemonError(m) }
@@ -249,23 +303,24 @@ fn insert_toolerr_event(store : @store.Store, session_id : String, worktree : St
   stmt.finalize()
 }
 
-fn insert_cmd_event(store : @store.Store, session_id : String, worktree : String, agent : String, tool : String, body : String, bytes : Int64, returned_bytes : Int64, is_error : Bool) -> Unit raise DaemonError {
+fn insert_journal_event(store : @store.Store, session_id : String, worktree : String, agent : String, kind : String, tool : String, key : String, path : String, ok : Int64, exit_code : Int64, body : String, bytes : Int64, returned_bytes : Int64) -> Unit raise DaemonError {
   let now = @env.now().reinterpret_as_int64()
-  let kind = if is_error { "toolerr" } else { "cmd" }
-  let ok : Int64 = if is_error { 0L } else { 1L }
-  let stmt = store.prepare("INSERT INTO events(session_id, worktree, agent, kind, tool, ok, bytes, body, turn, sandbox_bytes, returned_bytes, created_at, accessed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)") catch { @store.StoreError(m) => raise DaemonError(m) }
+  let stmt = store.prepare("INSERT INTO events(session_id, worktree, agent, kind, tool, key, path, ok, exit_code, bytes, body, turn, sandbox_bytes, returned_bytes, created_at, accessed_at) VALUES (?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, -1), ?, ?, 0, ?, ?, ?, ?)") catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.bind_text(1, session_id) catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.bind_text(2, worktree) catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.bind_text(3, agent) catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.bind_text(4, kind) catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.bind_text(5, tool) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_int(6, ok) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_int(7, bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_text(8, body) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_int(9, bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_int(10, returned_bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_int(11, now) catch { @store.StoreError(m) => raise DaemonError(m) }
-  stmt.bind_int(12, now) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(6, key) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(7, path) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(8, ok) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(9, exit_code) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(10, bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_text(11, body) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(12, bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(13, returned_bytes) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(14, now) catch { @store.StoreError(m) => raise DaemonError(m) }
+  stmt.bind_int(15, now) catch { @store.StoreError(m) => raise DaemonError(m) }
   let _ = stmt.step() catch { @store.StoreError(m) => raise DaemonError(m) }
   stmt.finalize()
 }
@@ -279,16 +334,29 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
   let call_id = match opt_string(map, "callId") { Some(s) if s != "" => s; _ => @env.now().to_string() }
   let input_map = match map.get("tool_input") { Some(Json::Object(m)) => m; _ => Map::from_array([]) }
   let path = tool_path_of(input_map)
-  let key = if is_error { tool + ":" + stable_json(Json::object(input_map)) } else { "" }
+  let edit = is_edit_tool(tool)
+  let shell = is_shell_tool(tool)
+  let toolerr_key = if is_error { tool + ":" + stable_json(Json::object(input_map)) } else { "" }
+  let cmd_key = if shell { tool + ":" + canonical_command(tool_command_of(input_map)) } else { "" }
   let exit_code = exit_code_of(text)
   let bytes = bytes_of(text)
   if bytes <= replace_trigger_bytes && !is_error {
+    if edit || shell {
+      let (project, store) = open_project(project_root)
+      let kind = if edit { "edit" } else { "cmd" }
+      let event_key = if shell { cmd_key } else { "" }
+      try {
+        insert_journal_event(store, session_id, project.worktree, host, kind, tool, event_key, path, 1L, exit_code, text, bytes, bytes)
+      } catch {
+        DaemonError(m) => log_line("hook.post event insert failed: " + m)
+      }
+    }
     return json_obj([("decision", Json::string("allow"))]).stringify()
   }
   let (project, store) = open_project(project_root)
   if bytes <= replace_trigger_bytes {
     try {
-      insert_toolerr_event(store, session_id, project.worktree, host, tool, key, path, exit_code, text, bytes, bytes)
+      insert_toolerr_event(store, session_id, project.worktree, host, tool, toolerr_key, path, exit_code, text, bytes, bytes)
     } catch {
       DaemonError(m) => log_line("hook.post event insert failed: " + m)
     }
@@ -309,11 +377,14 @@ fn handle_hook_post(host : String, session_id : String, project_root : String, p
     pointer += "\nFirst " + preview(text, 300).length().to_string() + " characters:\n" + preview(text, 300)
   }
   let returned = if is_error { bytes } else { bytes_of(pointer) }
+  let kind = if is_error { "toolerr" } else if edit { "edit" } else if shell { "cmd" } else { "index" }
+  let body = if kind == "index" { "" } else { text }
+  let event_key = if kind == "toolerr" { toolerr_key } else if kind == "cmd" { cmd_key } else if kind == "index" { if path != "" { path } else { tool } } else { "" }
   try {
     if is_error {
-      insert_toolerr_event(store, session_id, project.worktree, host, tool, key, path, exit_code, text, bytes, returned)
+      insert_toolerr_event(store, session_id, project.worktree, host, tool, event_key, path, exit_code, body, bytes, returned)
     } else {
-      insert_cmd_event(store, session_id, project.worktree, host, tool, text, bytes, returned, false)
+      insert_journal_event(store, session_id, project.worktree, host, kind, tool, event_key, path, 1L, exit_code, body, bytes, returned)
     }
   } catch {
     DaemonError(m) => {

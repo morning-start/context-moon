@@ -6,7 +6,7 @@
 - Approved: 用户“继续当前会话正在进行的任务”要求继续；按上一轮已展示的 `.sonata/plan/official-parity-batches.md` 三批计划执行。
 ## Plan
 - [x] 1. 建立 `tests/m3-next.ps1` 总验收/交叉检查入口 — gate: `powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-next.ps1` → `M3_NEXT_OK`（entry 1）
-- [ ] 2. 补 `edit`/`index`/`cmd` Journal 行与 key/path — gate: `tests\m3-upstream-replay.ps1` → `M3_UPSTREAM_REPLAY_OK` | deps: 1
+- [x] 2. 补 `edit`/`index`/`cmd` Journal 行与 key/path — gate: `tests\m3-upstream-replay.ps1` → `M3_UPSTREAM_REPLAY_OK` | deps: 1（entry 2）
 - [ ] 3. 大输出按 BM25 选片段替换（保留 pointer 回退）— gate: `tests\m3-upstream-replay.ps1` → `M3_UPSTREAM_REPLAY_OK` | deps: 2
 - [ ] 4. 在真实 DSH/MCP/Pi 验 6 个 `ctx_*` 工具、scope 与 purge — gate: `tests\m3-dsh-sandbox.ps1` → `M3_DSH_SANDBOX_OK`；`tests\m3-tools.ps1` → `M3_TOOLS_OK` | deps: 1
 
@@ -18,5 +18,15 @@
 - Decided: 新增只读编排脚本 `tests/m3-next.ps1`：串行跑 5 个 M3 gate，检查各自成功 token，交叉检查 `ctx_*` 名称，再跑 `moon check`/`moon test`；失败时报出 gate 名和日志尾部。
 - Did: 写 `tests/m3-next.ps1`；在 `.sonata/plan` 记录批准状态；运行总 gate。
 - Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-next.ps1` exit 0；输出依次 `PASS m3-hooks`、`PASS m3-pi`、`PASS m3-dsh`、`PASS m3-dsh-sandbox`、`PASS m3-upstream-replay`、`PASS core ctx_* list`、`PASS DSH expected ctx_* list`、`PASS moon check`、`PASS moon test`、`M3_NEXT_OK`。
+- Outcome: done
+
+- Evidence: `powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-next.ps1` exit 0；输出依次 `PASS m3-hooks`、`PASS m3-pi`、`PASS m3-dsh`、`PASS m3-dsh-sandbox`、`PASS m3-upstream-replay`、`PASS core ctx_* list`、`PASS DSH expected ctx_* list`、`PASS moon check`、`PASS moon test`、`M3_NEXT_OK`。
+- Outcome: done
+
+## 2. Journal 行语义补齐
+- Saw: `handle_hook_post` 原先只对 `toolerr` 写元数据，其他成功结果超过阈值才写一条固定 `cmd` 行；`daemon/daemon.mbt:274-331` 没有 `edit`/`index` 分类，小 Bash/Edit 不写行，`cmd` 无 key。官方 2.2.25 要求 `cmd` canonical key、`edit` path、替换后的 clean 调用为 `index` 且 body 为空。
+- Decided: 增加工具分类（shell/edit/其他）、canonical command、通用 `insert_journal_event`；小成功 Bash/Edit 也写行；大输出非 shell 非 edit 写 `index`；保留 pointer 回退与 error/toolerr 语义。
+- Did: 改 `daemon/daemon.mbt`；新增 `tests/fixtures/official/claude-post-edit-small.json` 和 `claude-post-webfetch-big.json`；扩展 `tests/m3-upstream-replay.ps1` 与 `verify_m3_upstream_replay.mjs`；更新 DSH verifier、`docs/OFFICIAL-TESTS.md`、`docs/M3-HOOKS.md`。
+- Evidence: `tests\m3-upstream-replay.ps1` exit 0，新增 `replay_small_cmd_event`、`replay_big_cmd_key`、`replay_edit_row`、`replay_index_row`、`replay_index_key`、`replay_index_body_empty`、`replay_index_fts` 全 PASS；`tests\m3-next.ps1` exit 0（5 个 M3 gate + moon check/test）；`tests\m1-gate.ps1`、`tests\m2-gate.ps1` exit 0。
 - Outcome: done
 

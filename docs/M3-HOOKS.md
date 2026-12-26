@@ -28,6 +28,7 @@
   Claude 与 Codex 用 `hookSpecificOutput.permissionDecision=deny`；Pi/DSH 桥用顶层 `permissionDecision`/`permissionDecisionReason`。
 - `PostToolUse` → RPC `hook.post`；Claude 用 `hookSpecificOutput.updatedToolOutput`（stdout 形状或字符串）；Codex 2.2.25 不声明 replace 能力，只索引、不输出替换；Pi/DSH 桥用 `{replace:true,text}`。
 - `PostToolUseFailure`（Claude 配置）→ RPC `hook.post(isError=true)`；写 `toolerr` 行（`ok=0`），不输出替换；小错误也记录，不要求超过替换阈值。
+- `PostToolUse` Journal 分类：`Bash`/`PowerShell` 写 `cmd` 行（key = tool + canonical command）；`Edit`/`Write` 写 `edit` 行（带 path，小编辑也记录）；被替换的 clean 非 shell 调用写 `index` 行（body 为空）；`cmd` 的 key 折叠引号外空白，`toolerr` 用稳定排序 JSON。
 - `SessionStart` 的 `resume-hint` 每个 session 只输出一次；未知/未实现的 `--agent` 直接 fail-open（无输出）。
 - `SessionEnd`（Pi `session_shutdown`）→ RPC `session.end`；无输出。
 - Pi 扩展把 Pi 事件转成同一套 canonical payload，走 `context-moon hook --agent pi`；Pi 的 `PreToolUse`/`PostToolUse` 桥输出为顶层 `permissionDecision` 与 `{replace:true,text}`，由扩展翻译成 Pi 的 `{block,reason}` / `{content:[{type:"text",text}]}`。
