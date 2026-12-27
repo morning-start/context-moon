@@ -31,13 +31,13 @@ fn run(path : String) -> Unit raise @index.IndexError {
   check(src.column_int(2) == src.column_int(4), "source_chunk_hi_equals_unit_hi")
   src.finalize()
 
-  let hits = @index.search(store, "quillfeather", "probe-session", "E:/probe", "session", 5)
+  let hits = @index.search(store, "quillfeather", "probe-session", "E:/probe", "session", 5, 0L)
   check(hits.length() == 1, "fts_hit")
   check(hits.length() > 0 && hits[0].snippet.contains("quillfeather"), "snippet_has_term")
   check(hits.length() > 0 && hits[0].label == "probe:index", "hit_label")
-  let empty = @index.search(store, "quillfeather", "other-session", "E:/probe", "session", 5)
+  let empty = @index.search(store, "quillfeather", "other-session", "E:/probe", "session", 5, 0L)
   check(empty.length() == 0, "session_isolation")
-  let other = @index.search(store, "tailtoken", "other-session", "E:/probe", "worktree", 5)
+  let other = @index.search(store, "tailtoken", "other-session", "E:/probe", "worktree", 5, 0L)
   check(other.length() == 1, "worktree_scope_finds_other_session")
   let integrity = store.integrity_check() catch { @store.StoreError(msg) => raise @index.IndexError(msg) }
   check(integrity == "ok", "integrity_check_ok")

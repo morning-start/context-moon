@@ -153,6 +153,7 @@ pub fn list_tools() -> Array[Json] {
       [
         prop("content", "string", "text content to index"),
         prop("path", "string", "local file path to index"),
+        prop("url", "string", "URL to fetch and index (not supported yet)"),
         prop("source", "string", "optional source label"),
       ],
       [],
@@ -164,6 +165,14 @@ pub fn list_tools() -> Array[Json] {
         prop("queries", "array", "list of query strings"),
         prop(
           "scope", "string", "session | worktree | project (default worktree)",
+        ),
+        prop("source", "string", "only search one source label"),
+        prop(
+          "offset", "number", "skip this many hits (relevance) or lines (source)",
+        ),
+        prop("sort", "string", "relevance (default) | timeline (oldest first)"),
+        prop(
+          "after", "number", "millisecond timestamp cursor for sort=timeline",
         ),
       ],
       ["queries"],
@@ -209,6 +218,44 @@ fn read_file(path : String) -> String raise ToolError {
 }
 
 ///|
+fn parse_uint_arg(
+  map : Map[String, Json],
+  name : String,
+) -> Int64? raise ToolError {
+  match map.get(name) {
+    None | Some(Json::Null) => None
+    Some(Json::Number(n, ..)) => {
+      if n < 0.0 {
+        raise fail("argument '" + name + "' must be a non-negative integer")
+      }
+      if n > 9007199254740991.0 {
+        raise fail("argument '" + name + "' is too large")
+      }
+      let value = n.to_int64()
+      if value.to_double() != n {
+        raise fail("argument '" + name + "' must be an integer")
+      }
+      Some(value)
+    }
+    Some(_) => raise fail("argument '" + name + "' must be a number")
+  }
+}
+
+///|
+fn timeline_preview(body : String, max_bytes : Int64) -> String {
+  let mut first = body
+  for line in body.split("\n") {
+    first = line.to_owned()
+    break
+  }
+  if byte_len(first) > max_bytes {
+    head_bytes(first, max_bytes)
+  } else {
+    first
+  }
+}
+
+///|
 fn ctx_index(
   store : @store.Store,
   session_id : String,
@@ -217,10 +264,18 @@ fn ctx_index(
   args : Json,
 ) -> ToolOutcome raise ToolError {
   let map = as_object(args)
-  check_keys(map, ["content", "path", "source"])
+  check_keys(map, ["content", "path", "url", "source"])
   let content = get_string(map, "content")
   let path = get_string(map, "path")
+  let url = get_string(map, "url")
   let source = get_string(map, "source")
+  match url {
+    Some(_) =>
+      raise fail(
+        "ctx_index 'url' is not supported yet; use 'path' or 'content'",
+      )
+    None => ()
+  }
   let (text, default_label) = match (content, path) {
     (Some(c), _) =>
       (c, "ctx_index:" + session_id + ":" + @env.now().to_string())
@@ -256,7 +311,7 @@ fn ctx_search(
   args : Json,
 ) -> ToolOutcome raise ToolError {
   let map = as_object(args)
-  check_keys(map, ["queries", "scope", "source"])
+  check_keys(map, ["queries", "scope", "source", "offset", "sort", "after"])
   let queries = get_string_array(map, "queries")
   if queries.length() == 0 {
     raise fail("queries must not be empty")
@@ -269,6 +324,70 @@ fn ctx_search(
     raise fail("scope must be session, worktree, or project")
   }
   let source = get_string(map, "source")
+  let offset = match parse_uint_arg(map, "offset") {
+    Some(v) => v
+    None => 0L
+  }
+  if offset > 1000000L {
+    raise fail("argument 'offset' is too large")
+  }
+  let after_opt = parse_uint_arg(map, "after")
+  let sort = match get_string(map, "sort") {
+    Some(s) => s
+    None => "relevance"
+  }
+  if sort != "relevance" && sort != "timeline" {
+    raise fail("sort must be relevance or timeline")
+  }
+  for q in queries {
+    if q.trim() == "" && (source is None || source == Some("")) {
+      raise fail("empty queries require a non-empty 'source' label")
+    }
+  }
+  if sort == "timeline" {
+    if offset != 0L {
+      raise fail("drop offset; page a timeline with 'after'")
+    }
+    let after = match after_opt {
+      Some(v) => v
+      None => 0L
+    }
+    let rows = @index.timeline(store, session_id, worktree, scope, after, 100) catch {
+      @index.IndexError(msg) => raise fail(msg)
+    }
+    if rows.length() == 0 {
+      let suffix = if after > 0L { " after " + after.to_string() } else { "" }
+      return {
+        text: "No hits in scope " + scope + " for timeline" + suffix,
+        is_error: false,
+      }
+    }
+    let mut out = "Timeline in scope " + scope + ":\n"
+    for row in rows {
+      if row.kind == "source" {
+        out += "[" + row.ts.to_string() + "] source " + row.label + "\n"
+      } else {
+        out += "[" +
+          row.ts.to_string() +
+          "] " +
+          row.kind +
+          " #" +
+          row.seq.to_string() +
+          (if row.label != "" { " " + row.label } else { "" }) +
+          (if row.body != "" {
+            " " + timeline_preview(row.body, 240L)
+          } else {
+            ""
+          }) +
+          "\n"
+      }
+    }
+    return { text: out, is_error: false, }
+  }
+  match after_opt {
+    Some(_) => raise fail("'after' requires sort=timeline")
+    None => ()
+  }
   let seen : Array[Int64] = []
   let lines : Array[String] = []
   for q in queries {
@@ -278,7 +397,7 @@ fn ctx_search(
       Some(label) if label != "" => {
         if trimmed == "" {
           let source_hits = @index.source_lines(
-            store, session_id, worktree, scope, label, 8,
+            store, session_id, worktree, scope, label, 8, offset,
           ) catch {
             @index.IndexError(msg) => raise fail(msg)
           }
@@ -289,7 +408,7 @@ fn ctx_search(
           }
         } else {
           let hits = @index.search_source(
-            store, q, session_id, worktree, scope, label, 5,
+            store, q, session_id, worktree, scope, label, 5, offset,
           ) catch {
             @index.IndexError(msg) => raise fail(msg)
           }
@@ -319,10 +438,7 @@ fn ctx_search(
       _ => ()
     }
     if !handled {
-      if trimmed == "" {
-        raise fail("empty queries require a non-empty 'source' label")
-      }
-      let hits = @index.search(store, q, session_id, worktree, scope, 5) catch {
+      let hits = @index.search(store, q, session_id, worktree, scope, 5, offset) catch {
         @index.IndexError(msg) => raise fail(msg)
       }
       for hit in hits {
@@ -348,6 +464,17 @@ fn ctx_search(
     }
   }
   if lines.length() == 0 {
+    if offset > 0L {
+      return {
+        text: "No more hits past offset " +
+        offset.to_string() +
+        " in scope " +
+        scope +
+        " for: " +
+        queries.join(", "),
+        is_error: false,
+      }
+    }
     return {
       text: "No matches in scope " + scope + " for: " + queries.join(", "),
       is_error: false,

@@ -14,13 +14,15 @@ pub fn iso8601(Int64) -> String
 
 pub fn pack_lines(Array[String], Int64) -> String
 
-pub fn search(@store.Store, String, String, String, String, Int32) -> Array[SearchHit] raise IndexError
+pub fn search(@store.Store, String, String, String, String, Int32, Int64) -> Array[SearchHit] raise IndexError
 
-pub fn search_source(@store.Store, String, String, String, String, String, Int32) -> Array[SearchHit] raise IndexError
+pub fn search_source(@store.Store, String, String, String, String, String, Int32, Int64) -> Array[SearchHit] raise IndexError
 
 pub fn select_lines(@store.Store, String, Int64, String, Int32) -> Array[LineHit] raise IndexError
 
-pub fn source_lines(@store.Store, String, String, String, String, Int32) -> Array[LineHit] raise IndexError
+pub fn source_lines(@store.Store, String, String, String, String, Int32, Int64) -> Array[LineHit] raise IndexError
+
+pub fn timeline(@store.Store, String, String, String, Int64, Int32) -> Array[TimelineRow] raise IndexError
 
 // Errors
 pub(all) suberror IndexError {
@@ -48,6 +50,14 @@ pub struct SearchHit {
   ord : Int64
   snippet : String
   label : String
+}
+
+pub struct TimelineRow {
+  ts : Int64
+  kind : String
+  seq : Int64
+  label : String
+  body : String
 }
 
 // Type aliases

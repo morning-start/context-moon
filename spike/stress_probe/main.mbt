@@ -244,7 +244,7 @@ fn run_verify(
     let probes : Array[Int32] = [0, n / 2, n - 1]
     for idx in probes {
       let token = unique_token(session, idx)
-      let hits = @index.search(store, token, session, "", "session", 5)
+      let hits = @index.search(store, token, session, "", "session", 5, 0L)
       if hits.length() < 1 {
         raise @index.IndexError(
           "session " + session + ": no FTS hit for " + token,

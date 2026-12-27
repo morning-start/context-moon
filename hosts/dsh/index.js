@@ -137,6 +137,7 @@ const TOOL_SPECS = [
       properties: {
         content: { type: "string", description: "Text content to index." },
         path: { type: "string", description: "Local file path to index." },
+        url: { type: "string", description: "URL to fetch and index (not supported yet)." },
         source: { type: "string", description: "Optional source label." },
       },
       required: [],
@@ -152,6 +153,10 @@ const TOOL_SPECS = [
       properties: {
         queries: { type: "array", items: { type: "string" }, description: "List of query strings." },
         scope: { type: "string", enum: ["session", "worktree", "project"], description: "Search scope (default: worktree)." },
+        source: { type: "string", description: "Only search this source label." },
+        offset: { type: "number", description: "Skip this many hits (relevance) or lines (source)." },
+        sort: { type: "string", enum: ["relevance", "timeline"], description: "Result order (default: relevance)." },
+        after: { type: "number", description: "Millisecond timestamp cursor for sort=timeline." },
       },
       required: ["queries"],
       additionalProperties: false,

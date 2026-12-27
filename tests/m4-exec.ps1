@@ -28,6 +28,12 @@ $execDef = $list.tools | Where-Object { $_.name -eq 'ctx_execute' }
 $batchDef = $list.tools | Where-Object { $_.name -eq 'ctx_batch' }
 Check ($execDef.inputSchema.required -contains 'language' -and $execDef.inputSchema.required -contains 'code') 'ctx_execute schema requires language and code'
 Check ($batchDef.inputSchema.required -contains 'commands' -and $batchDef.inputSchema.required -contains 'queries') 'ctx_batch schema requires commands and queries'
+$searchDef = $list.tools | Where-Object { $_.name -eq 'ctx_search' }
+$indexDef = $list.tools | Where-Object { $_.name -eq 'ctx_index' }
+$searchProps = @($searchDef.inputSchema.properties.PSObject.Properties.Name)
+$indexProps = @($indexDef.inputSchema.properties.PSObject.Properties.Name)
+Check ($searchProps -contains 'source' -and $searchProps -contains 'offset' -and $searchProps -contains 'sort' -and $searchProps -contains 'after') 'ctx_search schema exposes paging and timeline'
+Check ($indexProps -contains 'url') 'ctx_index schema exposes url for an explicit unsupported error'
 
 Write-Output '=== ctx_execute languages ==='
 $r = Tool 'ctx_execute' 'm4-session' @{ language = 'shell'; code = 'echo m4-shell-ok' }
@@ -99,6 +105,36 @@ Check ((-not $r.isError) -and $r.text -match 'exit 2' -and $r.text -match 'after
 
 $r = Tool 'ctx_batch' 'm4-session' @{ commands = @('seq 1 12000 | sed "s/^/m4batch /"'); queries = @('11999') }
 Check ((-not $r.isError) -and $r.text -match '## 11999' -and $r.text -match 'm4batch 11999' -and $r.text -match 'more: ctx_search') 'batch indexes large output and returns a search pointer'
+
+Write-Output '=== search paging, timeline and URL status ==='
+$pageLines = (0..19 | ForEach-Object { 'm4page line ' + $_ }) -join "`n"
+$pi = Tool 'ctx_index' 'm4-search' @{ content = $pageLines; source = 'm4-page' }
+Check ((-not $pi.isError) -and $pi.text -match 'm4-page') 'ctx_index stores paging fixture'
+$p0 = Tool 'ctx_search' 'm4-search' @{ queries = @(''); source = 'm4-page'; scope = 'session'; offset = 0 }
+Check ((-not $p0.isError) -and $p0.text -match 'm4page line 19' -and $p0.text -match 'm4page line 12' -and $p0.text -notmatch 'm4page line 11') 'source page offset 0 returns the newest lines'
+$p1 = Tool 'ctx_search' 'm4-search' @{ queries = @(''); source = 'm4-page'; scope = 'session'; offset = 8 }
+Check ((-not $p1.isError) -and $p1.text -match 'm4page line 11' -and $p1.text -match 'm4page line 4' -and $p1.text -notmatch 'm4page line 19') 'source page offset 8 returns the previous lines'
+$p2 = Tool 'ctx_search' 'm4-search' @{ queries = @(''); source = 'm4-page'; scope = 'session'; offset = 16 }
+Check ((-not $p2.isError) -and $p2.text -match 'm4page line 3' -and $p2.text -match 'm4page line 0' -and $p2.text -notmatch 'm4page line 4') 'source page offset 16 returns the oldest lines'
+$p3 = Tool 'ctx_search' 'm4-search' @{ queries = @(''); source = 'm4-page'; scope = 'session'; offset = 24 }
+Check ((-not $p3.isError) -and $p3.text -match 'No more hits past offset 24') 'source page past the end reports no more hits'
+$p4 = Tool 'ctx_search' 'm4-search' @{ queries = @('m4page'); source = 'm4-page'; scope = 'session'; offset = 1 }
+Check ((-not $p4.isError) -and $p4.text -match 'line=1:' -and $p4.text -match 'line=5:' -and $p4.text -notmatch 'line=0:') 'relevance pagination skips the first hit'
+$p5 = Tool 'ctx_search' 'm4-search' @{ queries = @('m4page'); source = 'm4-page'; scope = 'session'; offset = 20 }
+Check ((-not $p5.isError) -and $p5.text -match 'No more hits past offset 20') 'relevance pagination past the end reports no more hits'
+$ev = Tool 'ctx_execute' 'm4-search' @{ language = 'shell'; code = 'echo m4-timeline-event' }
+Check ((-not $ev.isError) -and $ev.text -match 'm4-timeline-event') 'timeline fixture creates a cmd event'
+$tl = Tool 'ctx_search' 'm4-search' @{ queries = @('m4page'); scope = 'session'; sort = 'timeline' }
+Check ((-not $tl.isError) -and $tl.text -match 'source m4-page' -and $tl.text -match 'cmd #\d+ ctx_execute' -and $tl.text -match 'm4-timeline-event') 'timeline lists sources and journal events oldest first'
+$future = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 60000
+$tlAfter = Tool 'ctx_search' 'm4-search' @{ queries = @('m4page'); scope = 'session'; sort = 'timeline'; after = $future }
+Check ((-not $tlAfter.isError) -and $tlAfter.text -match 'No hits in scope session for timeline') 'timeline after cursor returns no future rows'
+$bad = Tool 'ctx_search' 'm4-search' @{ queries = @('m4page'); scope = 'session'; sort = 'timeline'; offset = 1 }
+Check ($bad.isError -eq $true -and $bad.text -match 'drop offset') 'timeline rejects offset'
+$bad = Tool 'ctx_search' 'm4-search' @{ queries = @('m4page'); scope = 'session'; sort = 'bogus' }
+Check ($bad.isError -eq $true -and $bad.text -match 'sort must be') 'unknown sort is rejected'
+$url = Tool 'ctx_index' 'm4-search' @{ url = 'https://example.com/m4' }
+Check ($url.isError -eq $true -and $url.text -match 'URL') 'ctx_index url fails explicitly instead of fetching'
 
 Write-Output '=== validation errors ==='
 $r = Tool 'ctx_execute' 'm4-session' @{ language = 'shell'; code = 'echo x'; bogus = 1 }

@@ -32,6 +32,15 @@ pub struct LineHit {
 }
 
 ///|
+pub struct TimelineRow {
+  ts : Int64
+  kind : String
+  seq : Int64
+  label : String
+  body : String
+}
+
+///|
 fn exec(store : @store.Store, sql : String) -> Unit raise IndexError {
   store.exec(sql) catch {
     @store.StoreError(msg) => raise IndexError(msg)
@@ -383,6 +392,7 @@ pub fn search(
   worktree : String,
   scope : String,
   limit : Int32,
+  offset : Int64,
 ) -> Array[SearchHit] raise IndexError {
   let fts = sanitize_query(query)
   let out : Array[SearchHit] = []
@@ -395,7 +405,7 @@ pub fn search(
   } else if scope == "worktree" {
     sql += " AND chunks.worktree = ?"
   }
-  sql += " ORDER BY rank LIMIT ?"
+  sql += " ORDER BY rank LIMIT ? OFFSET ?"
   let stmt = prepare(store, sql)
   let mut idx = 1
   st_bind_text(stmt, idx, fts)
@@ -408,6 +418,10 @@ pub fn search(
     idx += 1
   }
   stmt.bind_int(idx, limit.to_int64()) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
+  idx += 1
+  stmt.bind_int(idx, offset) catch {
     @store.StoreError(msg) => raise IndexError(msg)
   }
   while st_step(stmt) {
@@ -436,6 +450,7 @@ pub fn search_source(
   scope : String,
   source : String,
   limit : Int32,
+  offset : Int64,
 ) -> Array[SearchHit] raise IndexError {
   let fts = sanitize_query(query)
   let out : Array[SearchHit] = []
@@ -448,7 +463,7 @@ pub fn search_source(
   } else if scope == "worktree" {
     sql += " AND chunks.worktree = ?"
   }
-  sql += " ORDER BY rank LIMIT ?"
+  sql += " ORDER BY rank LIMIT ? OFFSET ?"
   let stmt = prepare(store, sql)
   let mut idx = 1
   st_bind_text(stmt, idx, fts)
@@ -463,6 +478,10 @@ pub fn search_source(
     idx += 1
   }
   stmt.bind_int(idx, limit.to_int64()) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
+  idx += 1
+  stmt.bind_int(idx, offset) catch {
     @store.StoreError(msg) => raise IndexError(msg)
   }
   while st_step(stmt) {
@@ -491,6 +510,7 @@ pub fn source_lines(
   scope : String,
   source : String,
   limit : Int32,
+  offset : Int64,
 ) -> Array[LineHit] raise IndexError {
   let out : Array[LineHit] = []
   if source == "" {
@@ -502,7 +522,7 @@ pub fn source_lines(
   } else if scope == "worktree" {
     sql += " AND s.worktree = ?"
   }
-  sql += " ORDER BY lu.ord DESC LIMIT ?) ORDER BY ord"
+  sql += " ORDER BY lu.ord DESC LIMIT ? OFFSET ?) ORDER BY ord"
   let stmt = prepare(store, sql)
   let mut idx = 1
   st_bind_text(stmt, idx, source)
@@ -517,8 +537,80 @@ pub fn source_lines(
   stmt.bind_int(idx, limit.to_int64()) catch {
     @store.StoreError(msg) => raise IndexError(msg)
   }
+  idx += 1
+  stmt.bind_int(idx, offset) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
   while st_step(stmt) {
     out.push({ ord: stmt.column_int(0), body: stmt.column_text(1), })
+  }
+  stmt.finalize()
+  out
+}
+
+///|
+/// Return a chronological view of sources and journal events in one scope.
+/// `after` is a millisecond timestamp cursor; 0 starts at the beginning.
+pub fn timeline(
+  store : @store.Store,
+  session_id : String,
+  worktree : String,
+  scope : String,
+  after : Int64,
+  limit : Int32,
+) -> Array[TimelineRow] raise IndexError {
+  let out : Array[TimelineRow] = []
+  let mut scope_sql = ""
+  if scope == "session" {
+    scope_sql = " AND session_id = ?"
+  } else if scope == "worktree" {
+    scope_sql = " AND worktree = ?"
+  }
+  let has_after = after > 0L
+  let mut sql = "SELECT ts, kind, seq, label, body FROM (SELECT created_ts AS ts, 'source' AS kind, id AS seq, COALESCE(label, '') AS label, '' AS body FROM sources WHERE 1 = 1" +
+    scope_sql
+  if has_after {
+    sql += " AND created_ts > ?"
+  }
+  sql += " UNION ALL SELECT created_at AS ts, kind AS kind, seq AS seq, COALESCE(tool, '') AS label, COALESCE(body, '') AS body FROM events WHERE 1 = 1" +
+    scope_sql
+  if has_after {
+    sql += " AND created_at > ?"
+  }
+  sql += " ) ORDER BY ts ASC, CASE kind WHEN 'source' THEN 0 ELSE 1 END, seq ASC LIMIT ?"
+  let stmt = prepare(store, sql)
+  let mut idx = 1
+  if scope == "session" {
+    st_bind_text(stmt, idx, session_id)
+    idx += 1
+  } else if scope == "worktree" {
+    st_bind_text(stmt, idx, worktree)
+    idx += 1
+  }
+  if has_after {
+    st_bind_int(stmt, idx, after)
+    idx += 1
+  }
+  if scope == "session" {
+    st_bind_text(stmt, idx, session_id)
+    idx += 1
+  } else if scope == "worktree" {
+    st_bind_text(stmt, idx, worktree)
+    idx += 1
+  }
+  if has_after {
+    st_bind_int(stmt, idx, after)
+    idx += 1
+  }
+  st_bind_int(stmt, idx, limit.to_int64())
+  while st_step(stmt) {
+    out.push({
+      ts: stmt.column_int(0),
+      kind: stmt.column_text(1),
+      seq: stmt.column_int(2),
+      label: stmt.column_text(3),
+      body: stmt.column_text(4),
+    })
   }
   stmt.finalize()
   out
