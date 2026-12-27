@@ -77,6 +77,7 @@ node bench\compare-mcp.mjs
 - [数据与存储兼容](docs/STORAGE.md)
 - [对外契约](docs/CONTRACTS.md)
 - [宿主接入](docs/HOSTS.md)
+- [npm 发布与 trusted publishing](docs/NPM.md)
 - [实施与验收](docs/IMPLEMENTATION.md)
 - [M3 hooks 记录](docs/M3-HOOKS.md)（含真实 DSH 沙盒验证）
 - [官方测试对照](docs/OFFICIAL-TESTS.md)（已复刻行为与未完成项）

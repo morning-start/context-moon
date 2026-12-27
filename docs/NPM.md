@@ -46,6 +46,7 @@ workflow 使用 npm trusted publishing（OIDC），不需要在 GitHub 保存 np
 - 权限：`createPackage`、`createStagedPackage`
 
 tag 与 `package.json` 版本不一致时 workflow 会失败。若该版本已存在于 npm，会跳过重复发布。
+`v0.1.0` tag 已创建，workflow 验证了包内容并正确跳过已发布的 `0.1.0`。
 
 ## 已知限制
 
