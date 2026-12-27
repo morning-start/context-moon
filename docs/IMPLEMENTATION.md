@@ -1,6 +1,6 @@
 # 实施与验收
 
-> 状态（2026-12-27）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 进行中（setup/migrate/upgrade、ctx_upgrade、setup --print 与 Claude Code/Codex/DSH 宿主安装已实现；Pi 支持已移除；DSH provider 迁移与打包发布未实现）。
+> 状态（2026-12-27）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 进行中（setup/migrate/upgrade、ctx_upgrade、setup --print 与 Claude Code/Codex/DSH 宿主安装已实现；Pi 支持已移除；DSH provider 迁移与跨平台打包发布未实现）。Linux 原生 IPC/daemon/执行路径已通过 `tests/linux` 与 GitHub Actions `Linux test`；macOS 未实测。
 > 本文件是给后续实现会话的工作地图；实现时可以调整顺序，但必须先改文档再改代码。
 
 ## 1. 开工前检查
@@ -52,7 +52,7 @@ hosts/dsh/          DSH 伴生插件（bundle，独立于 enhance）
       如果上游 Node 版本可运行，验证上游能读我们的写入。
       — `tests/fixtures/upstream-v12/context.db`；`spike/schema_probe` + `tests/fixtures/verify_with_upstream.mjs`（`node:sqlite`）。
 - [x] 跑通本机用户级 IPC（Windows 命名管道、Unix socket 至少一个）+ 单实例锁 + 并发连接。
-      — `spike/ipc_probe/gate.ps1`（仅 Windows；Unix 尚未验证）。
+      — `spike/ipc_probe/gate.ps1`（历史 spike，仅 Windows）；生产 `core/ipc` 的 Unix-domain socket/flock 路径由 `tests/linux` 验证（Windows 命名管道仍由既有 gate 验证）。
 - [x] 记录 SQLite 绑定/打包方式的决定；如候选不满足 FTS5/本地构建，优先 vendored amalgamation。
       — 见 [M0-FINDINGS.md](M0-FINDINGS.md) §2.1（`moonbitstack/moonsqlite` 因 `core/simd` 缺失被否；community 包无 FTS5）。
 
@@ -130,7 +130,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 
 - [x] `ctx_execute`：语言/命令到子进程的映射、项目目录、输出上限、默认/最大超时、`file`/`intent` 等语义；
       杀整个进程树、清理危险环境变量（参考上游 `docs/algorithms.md` 的 sandbox 行为）。
-      — 已实现基础版（`core/exec` + `core/tools`）；Windows 用 Job Object 杀进程树，清理 `NODE_OPTIONS` 等变量；`tests/m4-exec.ps1` 覆盖 shell/powershell/javascript、超时、环境、`file`、background 与大输出索引；POSIX 路径未实测。
+      — 已实现基础版（`core/exec` + `core/tools`）；Windows 用 Job Object 杀进程树，清理 `NODE_OPTIONS` 等变量；`tests/m4-exec.ps1` 覆盖 shell/powershell/javascript、超时、环境、`file`、background 与大输出索引；Linux POSIX 路径由 `tests/linux/smoke.py` 覆盖（shell/python、超时杀进程组、background、大输出索引、worker 并发）；macOS 未实测。
 - [x] `ctx_batch`：多命令 + 检索一次完成；索引与 `ctx_execute`/`ctx_search` 同源。
       — 已实现；小输出本地检索，大输出写入共享索引并返回查询结果/指针；`tests/m4-exec.ps1` 覆盖。
 - [x] 更新 pre-tool 的拒绝提示，指向已实现的 `ctx_execute`；按上下游路径匹配（Bash/PowerShell 等）验证。
@@ -142,7 +142,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 
 > M4 状态（2026-12-27）：**部分完成**。执行工具与 gate 已落地（`tests/m4-exec.ps1` → `M4_EXEC_OK`）；
 > `ctx_execute`/`ctx_batch` 已交由短命 worker 执行，daemon 在长执行期间仍可快速服务其他请求（gate 已验证）。
-> 未完成：POSIX 路径未实测；URL 索引未做（当前明确报不支持）。pre-tool 已按上游 2.2.25 黑盒行为核对：只拒绝无范围整读，shell 命令不拦截。详见 [M4-FINDINGS.md](M4-FINDINGS.md)。
+> 未完成：macOS 路径未实测；Linux 已由 `tests/linux` 覆盖；URL 索引未做（当前明确报不支持）。pre-tool 已按上游 2.2.25 黑盒行为核对：只拒绝无范围整读，shell 命令不拦截。详见 [M4-FINDINGS.md](M4-FINDINGS.md)。
 
 ### M5 — 兼容收尾、硬化与发布
 

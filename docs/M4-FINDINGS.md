@@ -45,7 +45,7 @@ moon test --target native                                               # 30/30
 
 - 执行隔离方式：daemon 把 `ctx_execute`/`ctx_batch` 的 `tool.call` 交给短命 worker 进程，worker 自己执行并写回客户端管道；每次调用有一次进程启动开销。daemon 对其他同步长操作仍没有通用并发化，直接调用 `@daemon.handle_request` 的进程内测试也仍是同步路径（外部 daemon 连接不受影响）。
 - daemon 在 worker 运行期间仍可能按 idle 配置退出；worker 会继续完成当前调用并写回响应，新请求会拉起新的 daemon。
-- POSIX 执行路径已写但未在 Linux/macOS 实测；Windows 路径已通过 gate。Windows 的进程树终止依赖 Job Object，若 `AssignProcessToJobObject` 失败会退化为 `TerminateProcess`（子进程可能残留）。
+- Linux POSIX 执行路径已由 `tests/linux/smoke.py` 实测（shell/python、超时杀整个进程组、background、worker hand-off、较大输出索引）；macOS 仍未实测。Windows 路径已通过 gate。Windows 的进程树终止依赖 Job Object，若 `AssignProcessToJobObject` 失败会退化为 `TerminateProcess`（子进程可能残留）。
 - background 在 Windows 上由独立的 `__exec-reaper` 进程在子进程退出后清理临时脚本（不依赖发起调用的 worker 存活）；非 Windows 仍可能残留临时脚本。background 的 stdout/stderr 被丢弃。
 - pre-tool 与上游 2.2.25 的黑盒行为对齐：只对无范围整读 `Read`/`read_file` 且文件 >16384B 拒绝；上游 hook 对 Bash/PowerShell 的 shell 命令不返回拦截（probe 结果为空），因此不额外增加 shell 预检。
 - 单次输出采集上限为 16 MiB，超过时明确标注截断，而不是无限采集。
@@ -53,5 +53,5 @@ moon test --target native                                               # 30/30
 
 ## 5. 下一步建议
 
-1. 在 Linux/macOS 跑 `tests\m4-exec.ps1` 的等价原生 gate，并补 Windows `AssignProcessToJobObject` 失败场景。
+1. 补齐 macOS 原生 gate，以及 Linux/macOS 的更多语言运行时、真实宿主触发和 Windows `AssignProcessToJobObject` 失败场景。
 2. 进入 M5 安装/升级/发布；URL 索引与真实宿主端到端另行排期。

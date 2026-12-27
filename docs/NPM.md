@@ -19,7 +19,8 @@ MoonBit 原生二进制，不需要 Node 运行时逻辑。
 - `hosts/codex/`
 - `hosts/dsh/`
 
-当前包只支持 `win32` / `x64`，Linux/macOS 原生制品尚未发布。
+当前包只支持 `win32` / `x64`；Linux 原生路径已由 [`LINUX-TEST.md`](LINUX-TEST.md) 记录的测试验证，
+但 Linux/macOS 原生制品尚未发布，macOS 也未实测。
 
 ## 构建与发布
 

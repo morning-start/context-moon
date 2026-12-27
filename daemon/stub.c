@@ -427,12 +427,27 @@ MOONBIT_FFI_EXPORT int32_t cm_daemon_spawn_worker(int64_t conn_handle,
   }
   if (first == 0) {
     close(errpipe[0]);
-    if (setsid() < 0) _exit(127);
+    if (setsid() < 0) {
+      int e = errno;
+      ssize_t ignored = write(errpipe[1], &e, sizeof(e));
+      (void)ignored;
+      _exit(127);
+    }
     pid_t second = fork();
-    if (second < 0) _exit(127);
+    if (second < 0) {
+      int e = errno;
+      ssize_t ignored = write(errpipe[1], &e, sizeof(e));
+      (void)ignored;
+      _exit(127);
+    }
     if (second > 0) _exit(0);
-    if (dup2(req_fd, STDIN_FILENO) < 0) _exit(127);
-    if (dup2((int)conn_handle, STDOUT_FILENO) < 0) _exit(127);
+    if (dup2(req_fd, STDIN_FILENO) < 0 ||
+        dup2((int)conn_handle, STDOUT_FILENO) < 0) {
+      int e = errno;
+      ssize_t ignored = write(errpipe[1], &e, sizeof(e));
+      (void)ignored;
+      _exit(127);
+    }
     int devnull = open("/dev/null", O_WRONLY);
     if (devnull >= 0) {
       dup2(devnull, STDERR_FILENO);

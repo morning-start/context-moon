@@ -60,6 +60,10 @@
 ACL 拒绝未做跨用户实测；管道名可能被同用户抢注（未处理）；shutdown 等待 handler 上限 5s。
 生产 daemon 需把协议解析移回 MoonBit/合理并发层，并补 Unix 端点实现与跨平台测试。
 
+> 后续进展（2026-12-27）：生产 `core/ipc` 已有 Linux Unix-domain socket、flock 单实例锁、
+> peer 用户校验、worker hand-off 和 detached spawn，并由 `tests/linux`/GitHub Actions 验证。
+> 本节保留 M0 Windows spike 的历史记录，不代表当前 Linux 状态；macOS 仍未实测。
+
 ### 2.4 双名入口
 
 - M0 采用 **同一二进制 + 文件副本**：`context-moon.exe` 构建后复制为同目录 `context-mode.exe`，SHA-256 相同。

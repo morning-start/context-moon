@@ -164,7 +164,7 @@
   不通过外部 `sqlite3` 命令行读写。具体选型放在实现阶段第一个验证项。
 - 运行时需要的系统能力：本机 IPC、文件锁、进程启动与进程树终止、时间/随机数、路径规范化。
   这些由标准库/社区包 + 必要的平台 FFI 提供。
-- 平台优先级：Windows 一等；Linux/macOS 保持可移植。Windows 的杀掉子进程树、命名管道、文件占用语义要专门测试。
+- 平台优先级：Windows 一等；Linux 已实现 Unix-domain socket、flock 单实例锁、POSIX 进程组执行和 detached spawn，并由 `tests/linux`/GitHub Actions 验证；macOS 仍保持可移植但未实测。Windows 的杀掉子进程树、命名管道、文件占用语义继续由既有 gate 专门测试。
 - `ctx_execute` 会调用用户环境中的 shell/PowerShell/JS/Python 等运行时；这些是用户代码运行时，
   不是 context-moon 的运行时依赖，也不改变“引擎无 Node 链”。
 

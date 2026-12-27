@@ -23,9 +23,4 @@ jobs:
         run: docker build --file tests/linux/Dockerfile --tag context-moon-linux-test .
 
       - name: Run Linux tests in Docker
-        shell: bash
-        run: |
-          docker run --rm \
-            --volume "$PWD:/src:ro" \
-            context-moon-linux-test \
-            bash -c 'cp -a /src/. /work/ && cd /work && bash tests/linux/run.sh'
+        run: bash tests/linux/run-docker.sh

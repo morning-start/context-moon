@@ -46,7 +46,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\m1-gate.ps1   # 末行
 - **fixture 是手工构造的 Claude 形状 payload，不是从真实 Claude 会话录制的**；M3 的宿主契约测试要以真实宿主 payload 复核。
 - **`hook <platform> <event>` 旧形式**：参数可被接受，但事件实际取自 stdin 的 `hook_event_name`；未做逐事件映射。
 - **`ctx_resume` 无 seq 仅返回最近 5 条事件摘要**，不是 M2 的有界状态块。
-- **仅 Windows**：Unix socket 未实现；跨用户 ACL、并发多连接、长跑未测。
+- **M1 当时仅 Windows**：Unix socket 当时未实现；现在生产路径已由 `tests/linux` 覆盖 Linux，macOS 未测。跨 Windows 用户 ACL、并发多连接、长跑仍未测。
 
 ## 4. 未验证 / M2、M3 待办
 

@@ -4,7 +4,7 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
 
 ## Project instructions (read first)
 
-本仓库的 M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 的执行工具已实现基础版，M5 尚未完成（`setup`/`migrate`/`upgrade`、`ctx_upgrade` 与 Claude Code/Codex/DSH 的宿主安装已落地；Pi 支持已移除；DSH 外部 provider 迁移与跨平台发布未实现；npm `context-moon@0.1.0` Windows x64 预览已发布）。
+本仓库的 M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 的执行工具已实现基础版，M5 尚未完成（`setup`/`migrate`/`upgrade`、`ctx_upgrade` 与 Claude Code/Codex/DSH 的宿主安装已落地；Pi 支持已移除；DSH 外部 provider 迁移与跨平台发布未实现；npm `context-moon@0.1.0` Windows x64 预览已发布）。Linux 原生 IPC/daemon/执行路径已通过 `tests/linux` 与 GitHub Actions `Linux test` 验证；macOS 未实测。
 动手前先读 [`docs/README.md`](docs/README.md)，并按 [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)
 的里程碑推进：
 

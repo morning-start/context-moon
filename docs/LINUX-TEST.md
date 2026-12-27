@@ -1,0 +1,70 @@
+# Linux 测试
+
+> 状态（2026-12-27）：Linux x86_64 已用本地 WSL 与 GitHub Actions（在 Docker 镜像中）验证；
+> 本地 Docker 镜像构建还受本机到 MoonBit 下载源的速率限制。macOS 未实测，npm 仍只发布
+> Windows x64 预览。Linux 验证在独立 `test` 分支进行，不改变 `master` 的发布状态。
+
+## 范围
+
+测试入口是 `tests/linux/run.sh`，容器镜像由 `tests/linux/Dockerfile` 构建，
+GitHub Actions 工作流是 `.github/workflows/linux-test.yml`。工作流只在 `test` 分支的
+push、指向 `test` 的 pull request 或手动 `workflow_dispatch` 时运行。
+
+Linux 测试包括：
+
+- `moon build --target native`：构建仓库内全部 native 包；
+- `moon test --target native`：30 个 native 单元测试；
+- `tests/linux/smoke.py`：57 项进程级检查，覆盖：
+  - 真实 daemon 与 Unix-domain socket 启动、健康检查；
+  - 单实例 `flock` 锁、第二个 daemon 拒绝、清理退出；
+  - run 目录和 socket 权限不含 group/other；
+  - MCP 初始化、9 个 `ctx_*` 工具列表、`ctx_index`/`ctx_search`；
+  - PostToolUse 替换与 PreToolUse 大文件拒绝；
+  - `ctx_execute` 的 shell/python、`NODE_OPTIONS` 清理、`CTX_FILE`、非零退出；
+  - POSIX 超时杀整个进程组、background、较大输出的索引与检索；
+  - `ctx_batch`；
+  - 短命 worker 执行 `ctx_execute` 时 daemon 仍可响应其他请求；
+  - CLI 自动拉起 daemon（`spawn_detached`）；
+  - 强杀后清理 stale socket；
+  - idle 退出。
+
+## 本地运行
+
+在 Linux/WSL 中：
+
+```bash
+export PATH="$HOME/.moon/bin:$PATH"
+bash tests/linux/run.sh
+```
+
+使用 Docker：
+
+```bash
+docker build -f tests/linux/Dockerfile -t context-moon-linux-test .
+bash tests/linux/run-docker.sh
+```
+
+Dockerfile 默认为 Ubuntu 24.04。镜像按 `apt-get update`、依赖组、MoonBit 下载、
+MoonBit 安装和工具链验证拆成独立层，便于失败后复用缓存。若本地已有其他可用基础镜像，
+可以只用 `--build-arg BASE_IMAGE=<镜像>` 覆盖基础镜像，不改测试逻辑。
+
+## Docker 与 Windows 代理
+
+Docker 容器不会自动继承 Windows 的“系统代理”；镜像拉取由 Docker daemon 负责，
+`RUN` 步骤则在容器或 builder 网络中执行。Windows 上常见的 `127.0.0.1:7890`
+在容器里指向容器自身，不等于宿主代理。
+
+- 镜像拉取需要给 Docker/Kiri 配置可用的 daemon 代理；
+- 容器内构建步骤可以使用 `host.docker.internal:7890`（通过 host-gateway），
+  或在本地使用 `--network host`；
+- 本仓库的 CI 不依赖代理，使用 GitHub-hosted runner 的 Ubuntu 环境。
+
+## 已知未覆盖
+
+- macOS 未实测；没有 macOS 制品。
+- 真实 Claude Code / Codex / DSH 宿主安装、hooks 触发和完整模型回合未在 Linux 上执行；
+  Linux 只验证了 `setup --list --json` 和入口层协议。
+- Linux npm 包、归档和发布流程未实现；`package.json` 仍只声明 Windows x64。
+- 旧的 `spike/ipc_probe` 是 Windows M0 spike；POSIX 编译只提供占位实现，
+  Linux 生产 IPC 走 `core/ipc`，由 `tests/linux` 覆盖。
+- 跨用户 peer-credential 拒绝只实现并做了权限检查，未在第二个 Linux 用户下实测。
