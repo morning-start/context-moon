@@ -276,6 +276,7 @@ pub fn run_extra(args : Array[String]) -> Int32 {
     "__exec-worker" => run_exec_worker(args)
     "__exec-reaper" => run_exec_reaper(args)
     "doctor" => run_doctor(args)
+    "setup" => run_setup(args)
     _ => -1
   }
 }

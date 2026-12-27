@@ -4,11 +4,17 @@ package "morning-start/context-moon/cmd/context-moon"
 // Values
 pub fn run_extra(Array[String]) -> Int32
 
+pub fn run_setup(Array[String]) -> Int32
+
 pub fn stdin_is_tty() -> Bool
 
 // Errors
 pub(all) suberror RpcError {
   RpcError(String)
+}
+
+pub suberror SetupError {
+  SetupError(String)
 }
 
 // Types and methods

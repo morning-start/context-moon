@@ -70,6 +70,7 @@ fn help_text() -> String {
     "commands:",
     "  help              show this help and exit",
     "  version           print the version and exit",
+    "  setup             read-only host detection (see setup --help)",
     "",
     "options:",
     "  -h, --help        show this help and exit",

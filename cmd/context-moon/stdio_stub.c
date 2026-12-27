@@ -2,9 +2,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 #ifdef _WIN32
 #include <io.h>
 #include <windows.h>
+#else
+#include <dirent.h>
 #endif
 
 /* Read one stdin line (without LF/CR). Empty bytes = EOF or empty line. */
@@ -68,4 +71,130 @@ MOONBIT_FFI_EXPORT int32_t cm_cli_file_exists(moonbit_bytes_t path) {
   fclose(f);
   return 1;
 #endif
+}
+
+MOONBIT_FFI_EXPORT moonbit_bytes_t cm_cli_read_file(moonbit_bytes_t path) {
+#ifdef _WIN32
+  int32_t n = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)n + 1);
+  if (p == NULL) return moonbit_make_bytes(0, 0);
+  if (n > 0) memcpy(p, path, (size_t)n);
+  p[n] = '\0';
+  int wl = MultiByteToWideChar(CP_UTF8, 0, p, -1, NULL, 0);
+  if (wl <= 0) { free(p); return moonbit_make_bytes(0, 0); }
+  wchar_t *wp = (wchar_t *)malloc((size_t)wl * sizeof(wchar_t));
+  if (wp == NULL) { free(p); return moonbit_make_bytes(0, 0); }
+  MultiByteToWideChar(CP_UTF8, 0, p, -1, wp, wl);
+  free(p);
+  FILE *f = _wfopen(wp, L"rb");
+  free(wp);
+#else
+  int32_t n = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)n + 1);
+  if (p == NULL) return moonbit_make_bytes(0, 0);
+  if (n > 0) memcpy(p, path, (size_t)n);
+  p[n] = '\0';
+  FILE *f = fopen(p, "rb");
+  free(p);
+#endif
+  if (f == NULL) return moonbit_make_bytes(0, 0);
+  if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return moonbit_make_bytes(0, 0); }
+  long size = ftell(f);
+  if (size <= 0 || size > 16 * 1024 * 1024 || fseek(f, 0, SEEK_SET) != 0) {
+    fclose(f);
+    return moonbit_make_bytes(0, 0);
+  }
+  moonbit_bytes_t out = moonbit_make_bytes((int32_t)size, 0);
+  size_t got = fread(out, 1, (size_t)size, f);
+  fclose(f);
+  if (got != (size_t)size) return moonbit_make_bytes(0, 0);
+  return out;
+}
+
+#ifndef _WIN32
+static void cm_cli_buf_append(char **buf, size_t *len, size_t *cap, const char *s) {
+  size_t n = strlen(s);
+  if (*len + n + 2 > *cap) {
+    size_t next = *cap == 0 ? 256 : *cap;
+    while (next < *len + n + 2) next *= 2;
+    char *nb = (char *)realloc(*buf, next);
+    if (nb == NULL) return;
+    *buf = nb;
+    *cap = next;
+  }
+  memcpy(*buf + *len, s, n);
+  *len += n;
+  (*buf)[(*len)++] = '\n';
+}
+#endif
+
+MOONBIT_FFI_EXPORT moonbit_bytes_t cm_cli_list_dir(moonbit_bytes_t path) {
+  char *buf = NULL;
+  size_t len = 0;
+  size_t cap = 0;
+#ifdef _WIN32
+  int32_t n = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)n + 1);
+  if (p == NULL) return moonbit_make_bytes(0, 0);
+  if (n > 0) memcpy(p, path, (size_t)n);
+  p[n] = '\0';
+  int wl = MultiByteToWideChar(CP_UTF8, 0, p, -1, NULL, 0);
+  if (wl <= 0) { free(p); return moonbit_make_bytes(0, 0); }
+  wchar_t *wp = (wchar_t *)malloc((size_t)wl * sizeof(wchar_t));
+  if (wp == NULL) { free(p); return moonbit_make_bytes(0, 0); }
+  MultiByteToWideChar(CP_UTF8, 0, p, -1, wp, wl);
+  free(p);
+  size_t wlen = wcslen(wp);
+  wchar_t *pat = (wchar_t *)malloc((wlen + 3) * sizeof(wchar_t));
+  if (pat == NULL) { free(wp); return moonbit_make_bytes(0, 0); }
+  wcscpy(pat, wp);
+  wcscat(pat, L"\\*");
+  free(wp);
+  WIN32_FIND_DATAW fd;
+  HANDLE h = FindFirstFileW(pat, &fd);
+  free(pat);
+  if (h == INVALID_HANDLE_VALUE) return moonbit_make_bytes(0, 0);
+  do {
+    if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+    int bytes = WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, NULL, 0, NULL, NULL);
+    if (bytes <= 1) continue;
+    char *name = (char *)malloc((size_t)bytes);
+    if (name == NULL) continue;
+    WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, name, bytes, NULL, NULL);
+    size_t need = len + (size_t)bytes;
+    if (need > cap) {
+      size_t next = cap == 0 ? 256 : cap;
+      while (next < need) next *= 2;
+      char *nb = (char *)realloc(buf, next);
+      if (nb == NULL) { free(name); continue; }
+      buf = nb;
+      cap = next;
+    }
+    memcpy(buf + len, name, (size_t)bytes - 1);
+    len += (size_t)bytes - 1;
+    buf[len++] = '\n';
+    free(name);
+  } while (FindNextFileW(h, &fd));
+  FindClose(h);
+#else
+  int32_t n = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)n + 1);
+  if (p == NULL) return moonbit_make_bytes(0, 0);
+  if (n > 0) memcpy(p, path, (size_t)n);
+  p[n] = '\0';
+  DIR *d = opendir(p);
+  free(p);
+  if (d == NULL) return moonbit_make_bytes(0, 0);
+  struct dirent *e;
+  while ((e = readdir(d)) != NULL) {
+    if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+    cm_cli_buf_append(&buf, &len, &cap, e->d_name);
+  }
+  closedir(d);
+#endif
+  if (buf == NULL) return moonbit_make_bytes(0, 0);
+  moonbit_bytes_t out = moonbit_make_bytes((int32_t)len, 0);
+  if (len > 0) memcpy(out, buf, len);
+  free(buf);
+  return out;
 }
