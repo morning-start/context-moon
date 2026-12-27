@@ -66,7 +66,7 @@ Write-Output '=== step 3: hook.pre deny/allow/fail-open ==='
 $bigTxt = Join-Path $root '_build\m2\big.txt'
 [IO.File]::WriteAllText($bigTxt, ('x' * 20000), [Text.UTF8Encoding]::new($false))
 $preBig = ((Get-Content -Raw 'tests\fixtures\hook-pretooluse-big.json') | & $exe hook --agent claude-code 2>$null | Out-String)
-Check ($LASTEXITCODE -eq 0 -and $preBig -match 'permissionDecision' -and $preBig -match 'deny' -and $preBig -notmatch 'ctx_execute') 'whole read >16KB denied without ctx_execute advice'
+Check ($LASTEXITCODE -eq 0 -and $preBig -match 'permissionDecision' -and $preBig -match 'deny' -and $preBig -match 'ctx_execute') 'whole read >16KB denied with ctx_execute advice'
 $preRange = ((Get-Content -Raw 'tests\fixtures\hook-pretooluse-ranged.json') | & $exe hook --agent claude-code 2>$null | Out-String)
 Check ($LASTEXITCODE -eq 0 -and $preRange.Trim().Length -eq 0) 'ranged read allowed'
 $preSmall = ((Get-Content -Raw 'tests\fixtures\hook-pretooluse-small.json') | & $exe hook --agent claude-code 2>$null | Out-String)

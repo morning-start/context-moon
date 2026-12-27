@@ -694,6 +694,26 @@ MOONBIT_FFI_EXPORT int32_t cm_ipc_write_line(int64_t ch, moonbit_bytes_t line) {
   return e == 0 ? 0 : (int32_t)e;
 }
 
+MOONBIT_FFI_EXPORT int64_t cm_ipc_conn_pipe(int64_t ch) {
+  cm_conn *c = (cm_conn *)(intptr_t)ch;
+  if (c == NULL) return 0;
+  return (int64_t)(intptr_t)c->pipe;
+}
+
+/* Close this process's handle without disconnecting the pipe instance, so a
+ * duplicated handle held by a worker process can still write the response. */
+MOONBIT_FFI_EXPORT void cm_ipc_conn_detach(int64_t ch) {
+  cm_conn *c = (cm_conn *)(intptr_t)ch;
+  if (c == NULL) return;
+  if (c->pipe != NULL && c->pipe != INVALID_HANDLE_VALUE) {
+    CloseHandle(c->pipe);
+    c->pipe = INVALID_HANDLE_VALUE;
+  }
+  free(c->buf);
+  c->buf = NULL;
+  free(c);
+}
+
 MOONBIT_FFI_EXPORT void cm_ipc_conn_close(int64_t ch) {
   cm_conn *c = (cm_conn *)(intptr_t)ch;
   if (c == NULL) return;

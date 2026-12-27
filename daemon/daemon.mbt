@@ -13,6 +13,9 @@ extern "c" fn cm_daemon_idle_start_raw(ms : Int32) = "cm_daemon_idle_start"
 extern "c" fn cm_daemon_idle_enter_raw() = "cm_daemon_idle_enter"
 ///|
 extern "c" fn cm_daemon_idle_leave_raw() = "cm_daemon_idle_leave"
+///|
+#borrow(request)
+extern "c" fn cm_daemon_spawn_worker_raw(conn_handle : Int64, request : Bytes) -> Int32 = "cm_daemon_spawn_worker"
 
 ///|
 pub(all) suberror DaemonError {
@@ -460,7 +463,7 @@ fn handle_hook_pre(payload : Json, cwd : String) -> String raise DaemonError {
   if size <= READ_DENY_BYTES {
     return json_obj([("decision", Json::string("allow"))]).stringify()
   }
-  let reason = "context-mode: \"" + path + "\" is " + size.to_string() + " bytes; reading it whole would put all of it in the conversation. Use a ranged read (offset/limit) for the part you need."
+  let reason = "context-mode: \"" + path + "\" is " + size.to_string() + " bytes; reading it whole would put all of it in the conversation. Read a ranged part with offset/limit, or call ctx_execute({language:\"shell\", code:\"head -50 '" + path + "'\"}); print only the answer."
   json_obj([("decision", Json::string("deny")), ("reason", Json::string(reason))]).stringify()
 }
 
@@ -485,12 +488,12 @@ fn handle_session(op : String, host : String, session_id : String, project_root 
 }
 
 ///|
-fn handle_tool_call(host : String, session_id : String, worktree : String, payload : Json) -> String raise DaemonError {
+fn handle_tool_call(host : String, session_id : String, worktree : String, cwd : String, payload : Json) -> String raise DaemonError {
   let map = match payload { Json::Object(m) => m; _ => raise DaemonError("payload must be an object") }
   let name = req_string(map, "name")
   let arguments = match map.get("arguments") { Some(v) => v; None => Json::object(Map::from_array([])) }
   let (project, store) = open_project(worktree)
-  let result = @tools.call(store, session_id, project.worktree, host, name, arguments) catch {
+  let result = @tools.call_at(store, session_id, project.worktree, cwd, host, name, arguments) catch {
     @tools.ToolError(m) => {
       raise DaemonError(m)
     }
@@ -499,7 +502,7 @@ fn handle_tool_call(host : String, session_id : String, worktree : String, paylo
 }
 
 ///|
-fn dispatch(line : String) -> (String, Bool) {
+fn dispatch(line : String, conn_handle : Int64, offload_exec : Bool) -> (String, Bool) {
   let parsed = @json.parse(line) catch { _ => return (err_response("", "BAD_REQUEST", "invalid JSON"), false) }
   let map = match parsed { Json::Object(m) => m; _ => return (err_response("", "BAD_REQUEST", "request must be a JSON object"), false) }
   let id = match opt_string(map, "id") { Some(s) => s; None => "" }
@@ -528,13 +531,24 @@ fn dispatch(line : String) -> (String, Bool) {
   let project_root = match opt_string(map, "projectRoot") { Some(s) if s != "" => s; _ => match opt_string(map, "cwd") { Some(s) if s != "" => s; _ => return (err_response(id, "BAD_REQUEST", "missing projectRoot/cwd"), false) } }
   let payload = match map.get("payload") { Some(p) => p; None => Json::object(Map::from_array([])) }
   let cwd = match opt_string(map, "cwd") { Some(c) if c != "" => c; _ => project_root }
+  if offload_exec && op == "tool.call" {
+    let pm = match payload { Json::Object(m) => m; _ => Map::from_array([]) }
+    let tool_name = match pm.get("name") { Some(Json::String(s)) => s; _ => "" }
+    if tool_name == "ctx_execute" || tool_name == "ctx_batch" {
+      let rc = cm_daemon_spawn_worker_raw(conn_handle, @utf8.encode(line))
+      if rc == 0 {
+        return ("", false)
+      }
+      log_line("worker spawn failed rc=" + rc.to_string() + "; running inline op=" + op)
+    }
+  }
   let result = try {
     if op == "hook.post" {
       handle_hook_post(host, session_id, project_root, payload)
     } else if op == "hook.pre" {
       handle_hook_pre(payload, cwd)
     } else if op == "tool.call" {
-      handle_tool_call(host, session_id, project_root, payload)
+      handle_tool_call(host, session_id, project_root, cwd, payload)
     } else {
       handle_session(op, host, session_id, project_root, payload)
     }
@@ -549,7 +563,15 @@ fn dispatch(line : String) -> (String, Bool) {
 
 ///|
 pub fn handle_request(line : String) -> String {
-  let (response, _) = dispatch(line)
+  let (response, _) = dispatch(line, 0L, false)
+  response
+}
+
+///|
+/// Same as handle_request but used by the execution worker process, which must
+/// run tool.call inline instead of handing it off again.
+pub fn handle_request_inline(line : String) -> String {
+  let (response, _) = dispatch(line, 0L, false)
   response
 }
 
@@ -575,6 +597,7 @@ pub fn run() -> Int32 {
   while !terminate {
     let conn = @ipc.accept(listener) catch { @ipc.IpcError(m) => { log_line("accept failed: " + m); terminate = true; break } }
     let mut open = true
+    let mut handed_off = false
     while open {
       let line_opt : String? = try {
         @ipc.read_line(conn)
@@ -586,15 +609,24 @@ pub fn run() -> Int32 {
         Some(line) => {
           if line != "" {
             cm_daemon_idle_enter_raw()
-            let (response, shutdown) = dispatch(line)
-            @ipc.write_line(conn, response) catch { @ipc.IpcError(m) => { log_line("write failed: " + m); open = false } }
+            let (response, shutdown) = dispatch(line, @ipc.raw_handle(conn), true)
+            if response == "" {
+              handed_off = true
+              open = false
+            } else {
+              @ipc.write_line(conn, response) catch { @ipc.IpcError(m) => { log_line("write failed: " + m); open = false } }
+            }
             cm_daemon_idle_leave_raw()
             if shutdown { terminate = true; open = false }
           }
         }
       }
     }
-    @ipc.disconnect(conn)
+    if handed_off {
+      @ipc.detach(conn)
+    } else {
+      @ipc.disconnect(conn)
+    }
   }
   @ipc.close_listener(listener)
   close_pool()

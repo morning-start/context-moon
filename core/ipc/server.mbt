@@ -108,6 +108,23 @@ pub fn close(conn : Conn) -> Unit {
 }
 
 ///|
+/// Opaque OS handle of this connection. Used internally to hand a client pipe
+/// to a short-lived worker process (the worker writes the response directly).
+pub fn raw_handle(conn : Conn) -> Int64 {
+  cm_ipc_conn_pipe_raw(conn.handle)
+}
+
+///|
+/// Close this process's connection handle without disconnecting the pipe, so a
+/// duplicated handle in a worker process can keep writing the response.
+pub fn detach(conn : Conn) -> Unit {
+  if conn.handle != 0 {
+    cm_ipc_conn_detach_raw(conn.handle)
+    conn.handle = 0
+  }
+}
+
+///|
 /// Close the listening pipe. Clients waiting on the queued instance lose the
 /// endpoint. Idempotent. Do not call while another thread is blocked in
 /// `accept` on the same listener.

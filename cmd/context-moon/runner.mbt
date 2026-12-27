@@ -248,6 +248,23 @@ fn run_doctor(args : Array[String]) -> Int32 {
 }
 
 ///|
+fn run_exec_worker(_args : Array[String]) -> Int32 {
+  let line = match read_stdin_line() { Some(l) => l; None => "" }
+  if line == "" { return 2 }
+  let response = @daemon.handle_request_inline(line)
+  write_stdout(response)
+  0
+}
+
+///|
+fn run_exec_reaper(args : Array[String]) -> Int32 {
+  if args.length() < 4 { return 2 }
+  let pid = @string.parse_int(args[2]) catch { _ => return 2 }
+  @exec.reap_and_remove(pid, args[3])
+  0
+}
+
+///|
 pub fn run_extra(args : Array[String]) -> Int32 {
   if args.length() <= 1 { return -1 }
   match args[1] {
@@ -256,6 +273,8 @@ pub fn run_extra(args : Array[String]) -> Int32 {
     "hook" => run_hook(args)
     "tool" => run_tool_bridge(args)
     "tools" => run_tools(args)
+    "__exec-worker" => run_exec_worker(args)
+    "__exec-reaper" => run_exec_reaper(args)
     "doctor" => run_doctor(args)
     _ => -1
   }

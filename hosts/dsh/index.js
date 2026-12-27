@@ -97,6 +97,39 @@ const NO_PARAMS = { type: "object", properties: {}, required: [], additionalProp
 
 const TOOL_SPECS = [
   {
+    name: "ctx_execute",
+    description: "Run a short program or shell command in the project directory and return its bounded output. Set intent when the output may be large so matching lines come back and the full output stays searchable.",
+    parameters: {
+      type: "object",
+      properties: {
+        language: { type: "string", description: "shell, powershell, javascript, typescript, python, or a program on PATH." },
+        code: { type: "string", description: "Code or script to run." },
+        file: { type: "string", description: "Optional local file path exposed as CTX_FILE." },
+        intent: { type: "string", description: "What you need from the output." },
+        timeoutMs: { type: "integer", description: "Timeout in milliseconds (default and maximum 600000)." },
+        background: { type: "boolean", description: "Start in the background and return its pid." },
+        summary: { type: "boolean", description: "Include exit status and a code echo." },
+      },
+      required: ["language", "code"],
+      additionalProperties: false,
+    },
+    safe: false,
+  },
+  {
+    name: "ctx_batch",
+    description: "Run several shell commands, index their combined output, and answer several search queries over it in one call.",
+    parameters: {
+      type: "object",
+      properties: {
+        commands: { type: "array", items: { type: "string" }, description: "Shell commands to run in order." },
+        queries: { type: "array", items: { type: "string" }, description: "Queries to answer over the combined output." },
+      },
+      required: ["commands", "queries"],
+      additionalProperties: false,
+    },
+    safe: false,
+  },
+  {
     name: "ctx_index",
     description: "Index text, a file path, or a named source into the shared Context Mode database so it can be searched later.",
     parameters: {

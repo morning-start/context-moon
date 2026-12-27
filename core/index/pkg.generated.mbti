@@ -16,7 +16,11 @@ pub fn pack_lines(Array[String], Int64) -> String
 
 pub fn search(@store.Store, String, String, String, String, Int32) -> Array[SearchHit] raise IndexError
 
+pub fn search_source(@store.Store, String, String, String, String, String, Int32) -> Array[SearchHit] raise IndexError
+
 pub fn select_lines(@store.Store, String, Int64, String, Int32) -> Array[LineHit] raise IndexError
+
+pub fn source_lines(@store.Store, String, String, String, String, Int32) -> Array[LineHit] raise IndexError
 
 // Errors
 pub(all) suberror IndexError {

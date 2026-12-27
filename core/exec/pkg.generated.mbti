@@ -1,0 +1,49 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "morning-start/context-moon/core/exec"
+
+// Values
+pub const EXEC_CAPTURE_CAP : Int64 = 16777216
+
+pub const EXEC_OUTPUT_CAP : Int64 = 16384
+
+pub const EXEC_TIMEOUT_MS : Int64 = 600000
+
+pub let exec_env_unset : Array[String]
+
+pub fn git_bash() -> String
+
+pub fn os_name() -> String
+
+pub fn path_exists(String) -> Bool
+
+pub fn reap_and_remove(Int32, String) -> Unit
+
+pub fn remove_file(String) -> Unit
+
+pub fn run(String, Array[String], String, Array[(String, String)], Int64, Bool) -> ExecResult
+
+pub fn run_raw(String, Array[String], String, Array[(String, String)], Array[String], Int64, Bool, String) -> ExecResult
+
+pub fn which(String) -> String
+
+pub fn write_temp(String, String) -> String
+
+// Errors
+pub(all) suberror ExecError {
+  ExecError(String)
+}
+
+// Types and methods
+pub struct ExecResult {
+  status : Int32
+  exit_code : Int32
+  pid : Int32
+  output : String
+  error : String
+  truncated : Bool
+  background : Bool
+}
+
+// Type aliases
+
+// Traits

@@ -33,27 +33,45 @@ pub struct LineHit {
 
 ///|
 fn exec(store : @store.Store, sql : String) -> Unit raise IndexError {
-  store.exec(sql) catch { @store.StoreError(msg) => raise IndexError(msg) }
+  store.exec(sql) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
 }
 
 ///|
 fn prepare(store : @store.Store, sql : String) -> @store.Stmt raise IndexError {
-  store.prepare(sql) catch { @store.StoreError(msg) => raise IndexError(msg) }
+  store.prepare(sql) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
 }
 
 ///|
-fn st_bind_text(stmt : @store.Stmt, index : Int32, value : String) -> Unit raise IndexError {
-  stmt.bind_text(index, value) catch { @store.StoreError(msg) => raise IndexError(msg) }
+fn st_bind_text(
+  stmt : @store.Stmt,
+  index : Int32,
+  value : String,
+) -> Unit raise IndexError {
+  stmt.bind_text(index, value) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
 }
 
 ///|
-fn st_bind_int(stmt : @store.Stmt, index : Int32, value : Int64) -> Unit raise IndexError {
-  stmt.bind_int(index, value) catch { @store.StoreError(msg) => raise IndexError(msg) }
+fn st_bind_int(
+  stmt : @store.Stmt,
+  index : Int32,
+  value : Int64,
+) -> Unit raise IndexError {
+  stmt.bind_int(index, value) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
 }
 
 ///|
 fn st_step(stmt : @store.Stmt) -> Bool raise IndexError {
-  stmt.step() catch { @store.StoreError(msg) => raise IndexError(msg) }
+  stmt.step() catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
 }
 
 ///|
@@ -81,7 +99,7 @@ pub fn iso8601(ms : Int64) -> String {
   let days = (sec / 86400L).to_int()
   let sod = (sec % 86400L).to_int()
   let hour = sod / 3600
-  let minute = (sod % 3600) / 60
+  let minute = sod % 3600 / 60
   let second = sod % 60
   // civil_from_days (Howard Hinnant), days since 1970-01-01
   let z = days + 719468
@@ -96,7 +114,20 @@ pub fn iso8601(ms : Int64) -> String {
   if m <= 2 {
     y += 1
   }
-  pad(y, 4) + "-" + pad(m, 2) + "-" + pad(d, 2) + "T" + pad(hour, 2) + ":" + pad(minute, 2) + ":" + pad(second, 2) + "." + pad(millis, 3) + "Z"
+  pad(y, 4) +
+  "-" +
+  pad(m, 2) +
+  "-" +
+  pad(d, 2) +
+  "T" +
+  pad(hour, 2) +
+  ":" +
+  pad(minute, 2) +
+  ":" +
+  pad(second, 2) +
+  "." +
+  pad(millis, 3) +
+  "Z"
 }
 
 ///|
@@ -112,11 +143,17 @@ fn split_oversized(line : String) -> Array[String] {
   let mut start = 0
   let total = bytes.length()
   while start < total {
-    let mut end = if total - start > MAX_CHUNK_BYTES { start + MAX_CHUNK_BYTES } else { total }
+    let mut end = if total - start > MAX_CHUNK_BYTES {
+      start + MAX_CHUNK_BYTES
+    } else {
+      total
+    }
     while end < total && end > start && (bytes[end].to_int() & 0xC0) == 0x80 {
       end -= 1
     }
-    if end == start { end += 1 }
+    if end == start {
+      end += 1
+    }
     out.push(@utf8.decode_lossy(bytes.exact_view(start~, end~)))
     start = end
   }
@@ -129,7 +166,11 @@ fn chunk_content(content : String) -> Array[String] {
   let chunks : Array[String] = []
   for raw in content.split("\n") {
     let line = raw.to_owned()
-    let trimmed = if line.has_suffix("\r") { line.clamped_view(end=line.length() - 1).to_owned() } else { line }
+    let trimmed = if line.has_suffix("\r") {
+      line.clamped_view(end=line.length() - 1).to_owned()
+    } else {
+      line
+    }
     if trimmed.trim().length() == 0 {
       continue
     }
@@ -141,7 +182,14 @@ fn chunk_content(content : String) -> Array[String] {
 }
 
 ///|
-fn insert_all(store : @store.Store, session_id : String, worktree : String, agent : String, label : String, content : String) -> IndexResult raise IndexError {
+fn insert_all(
+  store : @store.Store,
+  session_id : String,
+  worktree : String,
+  agent : String,
+  label : String,
+  content : String,
+) -> IndexResult raise IndexError {
   let chunks = chunk_content(content)
   if chunks.length() == 0 {
     raise IndexError("content is empty")
@@ -152,15 +200,16 @@ fn insert_all(store : @store.Store, session_id : String, worktree : String, agen
   let bytes_total = byte_len(content).to_int64()
 
   let src = prepare(
-    store,
-    "INSERT INTO sources(session_id, worktree, agent, kind, label, bytes_total, chunk_count, created_ts, created_at, accessed_ts) VALUES (?, ?, ?, 'content', ?, ?, ?, ?, ?, ?)",
+    store, "INSERT INTO sources(session_id, worktree, agent, kind, label, bytes_total, chunk_count, created_ts, created_at, accessed_ts) VALUES (?, ?, ?, 'content', ?, ?, ?, ?, ?, ?)",
   )
   st_bind_text(src, 1, session_id)
   st_bind_text(src, 2, worktree)
   st_bind_text(src, 3, agent)
   st_bind_text(src, 4, label)
   st_bind_int(src, 5, bytes_total)
-  src.bind_int(6, chunks.length().to_int64()) catch { @store.StoreError(msg) => raise IndexError(msg) }
+  src.bind_int(6, chunks.length().to_int64()) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
   st_bind_int(src, 7, now)
   st_bind_text(src, 8, iso)
   st_bind_int(src, 9, now)
@@ -170,13 +219,13 @@ fn insert_all(store : @store.Store, session_id : String, worktree : String, agen
 
   // Reuse one prepared statement per table instead of preparing per line.
   let chunk_stmt = prepare(
-    store,
-    "INSERT INTO chunks(source_id, session_id, worktree, agent, ord, body, title) VALUES (?, ?, ?, ?, ?, ?, '')",
+    store, "INSERT INTO chunks(source_id, session_id, worktree, agent, ord, body, title) VALUES (?, ?, ?, ?, ?, ?, '')",
   )
-  let tri_stmt = prepare(store, "INSERT INTO chunks_tri(rowid, body, title) VALUES (?, ?, '')")
+  let tri_stmt = prepare(
+    store, "INSERT INTO chunks_tri(rowid, body, title) VALUES (?, ?, '')",
+  )
   let unit_stmt = prepare(
-    store,
-    "INSERT INTO line_units(body, source_id, session_id, ord) VALUES (?, ?, ?, ?)",
+    store, "INSERT INTO line_units(body, source_id, session_id, ord) VALUES (?, ?, ?, ?)",
   )
   let mut chunk_lo = 0L
   let mut chunk_hi = 0L
@@ -184,29 +233,43 @@ fn insert_all(store : @store.Store, session_id : String, worktree : String, agen
   let mut unit_hi = 0L
   let mut ord = 0
   for body in chunks {
-    chunk_stmt.reset() catch { @store.StoreError(msg) => raise IndexError(msg) }
+    chunk_stmt.reset() catch {
+      @store.StoreError(msg) => raise IndexError(msg)
+    }
     st_bind_int(chunk_stmt, 1, source_id)
     st_bind_text(chunk_stmt, 2, session_id)
     st_bind_text(chunk_stmt, 3, worktree)
     st_bind_text(chunk_stmt, 4, agent)
-    chunk_stmt.bind_int(5, ord.to_int64()) catch { @store.StoreError(msg) => raise IndexError(msg) }
+    chunk_stmt.bind_int(5, ord.to_int64()) catch {
+      @store.StoreError(msg) => raise IndexError(msg)
+    }
     st_bind_text(chunk_stmt, 6, body)
     run_stmt(chunk_stmt)
     let rowid = store.last_insert_rowid()
-    if ord == 0 { chunk_lo = rowid }
+    if ord == 0 {
+      chunk_lo = rowid
+    }
     chunk_hi = rowid
-    tri_stmt.reset() catch { @store.StoreError(msg) => raise IndexError(msg) }
+    tri_stmt.reset() catch {
+      @store.StoreError(msg) => raise IndexError(msg)
+    }
     st_bind_int(tri_stmt, 1, rowid)
     st_bind_text(tri_stmt, 2, body)
     run_stmt(tri_stmt)
-    unit_stmt.reset() catch { @store.StoreError(msg) => raise IndexError(msg) }
+    unit_stmt.reset() catch {
+      @store.StoreError(msg) => raise IndexError(msg)
+    }
     st_bind_text(unit_stmt, 1, body)
     st_bind_int(unit_stmt, 2, source_id)
     st_bind_text(unit_stmt, 3, session_id)
-    unit_stmt.bind_int(4, ord.to_int64()) catch { @store.StoreError(msg) => raise IndexError(msg) }
+    unit_stmt.bind_int(4, ord.to_int64()) catch {
+      @store.StoreError(msg) => raise IndexError(msg)
+    }
     run_stmt(unit_stmt)
     let unit_id = store.last_insert_rowid()
-    if ord == 0 { unit_lo = unit_id }
+    if ord == 0 {
+      unit_lo = unit_id
+    }
     unit_hi = unit_id
     ord += 1
   }
@@ -214,8 +277,7 @@ fn insert_all(store : @store.Store, session_id : String, worktree : String, agen
   tri_stmt.finalize()
   unit_stmt.finalize()
   let update = prepare(
-    store,
-    "UPDATE sources SET unit_lo = ?, unit_hi = ?, chunk_lo = ?, chunk_hi = ? WHERE id = ?",
+    store, "UPDATE sources SET unit_lo = ?, unit_hi = ?, chunk_lo = ?, chunk_hi = ? WHERE id = ?",
   )
   st_bind_int(update, 1, unit_lo)
   st_bind_int(update, 2, unit_hi)
@@ -224,11 +286,23 @@ fn insert_all(store : @store.Store, session_id : String, worktree : String, agen
   st_bind_int(update, 5, source_id)
   run_stmt(update)
   update.finalize()
-  { source_id, chunk_count : chunks.length(), unit_count : chunks.length(), bytes_total }
+  {
+    source_id,
+    chunk_count: chunks.length(),
+    unit_count: chunks.length(),
+    bytes_total,
+  }
 }
 
 ///|
-pub fn index_text(store : @store.Store, session_id : String, worktree : String, agent : String, label : String, content : String) -> IndexResult raise IndexError {
+pub fn index_text(
+  store : @store.Store,
+  session_id : String,
+  worktree : String,
+  agent : String,
+  label : String,
+  content : String,
+) -> IndexResult raise IndexError {
   exec(store, "BEGIN IMMEDIATE")
   try {
     let result = insert_all(store, session_id, worktree, agent, label, content)
@@ -236,7 +310,9 @@ pub fn index_text(store : @store.Store, session_id : String, worktree : String, 
     result
   } catch {
     IndexError(msg) => {
-      store.exec("ROLLBACK") catch { @store.StoreError(_) => () }
+      store.exec("ROLLBACK") catch {
+        @store.StoreError(_) => ()
+      }
       raise IndexError(msg)
     }
   }
@@ -271,24 +347,43 @@ fn sanitize_any_query(query : String) -> String {
 
 ///|
 /// Select whole line units for a bounded replacement preview, best BM25 hits first.
-pub fn select_lines(store : @store.Store, session_id : String, source_id : Int64, query : String, limit : Int) -> Array[LineHit] raise IndexError {
+pub fn select_lines(
+  store : @store.Store,
+  session_id : String,
+  source_id : Int64,
+  query : String,
+  limit : Int32,
+) -> Array[LineHit] raise IndexError {
   let fts = sanitize_any_query(query)
   let out : Array[LineHit] = []
-  if fts == "" { return out }
-  let stmt = prepare(store, "SELECT ord, body FROM line_units WHERE line_units MATCH ? AND session_id = ? AND source_id = ? ORDER BY rank LIMIT ?")
+  if fts == "" {
+    return out
+  }
+  let stmt = prepare(
+    store, "SELECT ord, body FROM line_units WHERE line_units MATCH ? AND session_id = ? AND source_id = ? ORDER BY rank LIMIT ?",
+  )
   st_bind_text(stmt, 1, fts)
   st_bind_text(stmt, 2, session_id)
   st_bind_int(stmt, 3, source_id)
-  stmt.bind_int(4, limit.to_int64()) catch { @store.StoreError(msg) => raise IndexError(msg) }
+  stmt.bind_int(4, limit.to_int64()) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
   while st_step(stmt) {
-    out.push({ ord : stmt.column_int(0), body : stmt.column_text(1) })
+    out.push({ ord: stmt.column_int(0), body: stmt.column_text(1), })
   }
   stmt.finalize()
   out
 }
 
 ///|
-pub fn search(store : @store.Store, query : String, session_id : String, worktree : String, scope : String, limit : Int) -> Array[SearchHit] raise IndexError {
+pub fn search(
+  store : @store.Store,
+  query : String,
+  session_id : String,
+  worktree : String,
+  scope : String,
+  limit : Int32,
+) -> Array[SearchHit] raise IndexError {
   let fts = sanitize_query(query)
   let out : Array[SearchHit] = []
   if fts == "" {
@@ -312,17 +407,118 @@ pub fn search(store : @store.Store, query : String, session_id : String, worktre
     st_bind_text(stmt, idx, worktree)
     idx += 1
   }
-  stmt.bind_int(idx, limit.to_int64()) catch { @store.StoreError(msg) => raise IndexError(msg) }
+  stmt.bind_int(idx, limit.to_int64()) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
   while st_step(stmt) {
     out.push({
-      rowid : stmt.column_int(0),
-      source_id : stmt.column_int(1),
-      session_id : stmt.column_text(2),
-      worktree : stmt.column_text(3),
-      ord : stmt.column_int(4),
-      snippet : stmt.column_text(5),
-      label : stmt.column_text(6),
+      rowid: stmt.column_int(0),
+      source_id: stmt.column_int(1),
+      session_id: stmt.column_text(2),
+      worktree: stmt.column_text(3),
+      ord: stmt.column_int(4),
+      snippet: stmt.column_text(5),
+      label: stmt.column_text(6),
     })
+  }
+  stmt.finalize()
+  out
+}
+
+///|
+/// Search content that belongs to a single source label (for example the
+/// output of one ctx_execute or ctx_batch call), in the requested scope.
+pub fn search_source(
+  store : @store.Store,
+  query : String,
+  session_id : String,
+  worktree : String,
+  scope : String,
+  source : String,
+  limit : Int32,
+) -> Array[SearchHit] raise IndexError {
+  let fts = sanitize_query(query)
+  let out : Array[SearchHit] = []
+  if fts == "" || source == "" {
+    return out
+  }
+  let mut sql = "SELECT chunks.rowid, chunks.source_id, chunks.session_id, chunks.worktree, chunks.ord, snippet(chunks, 5, '[', ']', '...', 16), COALESCE(sources.label, '') FROM chunks JOIN sources ON sources.id = chunks.source_id WHERE chunks MATCH ? AND sources.label = ?"
+  if scope == "session" {
+    sql += " AND chunks.session_id = ?"
+  } else if scope == "worktree" {
+    sql += " AND chunks.worktree = ?"
+  }
+  sql += " ORDER BY rank LIMIT ?"
+  let stmt = prepare(store, sql)
+  let mut idx = 1
+  st_bind_text(stmt, idx, fts)
+  idx += 1
+  st_bind_text(stmt, idx, source)
+  idx += 1
+  if scope == "session" {
+    st_bind_text(stmt, idx, session_id)
+    idx += 1
+  } else if scope == "worktree" {
+    st_bind_text(stmt, idx, worktree)
+    idx += 1
+  }
+  stmt.bind_int(idx, limit.to_int64()) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
+  while st_step(stmt) {
+    out.push({
+      rowid: stmt.column_int(0),
+      source_id: stmt.column_int(1),
+      session_id: stmt.column_text(2),
+      worktree: stmt.column_text(3),
+      ord: stmt.column_int(4),
+      snippet: stmt.column_text(5),
+      label: stmt.column_text(6),
+    })
+  }
+  stmt.finalize()
+  out
+}
+
+///|
+/// Return the last line units of one source label, oldest first. Used when a
+/// caller follows a ctx_execute/ctx_batch pointer with an empty query plus a
+/// source label.
+pub fn source_lines(
+  store : @store.Store,
+  session_id : String,
+  worktree : String,
+  scope : String,
+  source : String,
+  limit : Int32,
+) -> Array[LineHit] raise IndexError {
+  let out : Array[LineHit] = []
+  if source == "" {
+    return out
+  }
+  let mut sql = "SELECT ord, body FROM (SELECT lu.ord AS ord, lu.body AS body FROM line_units lu JOIN sources s ON s.id = lu.source_id WHERE s.label = ?"
+  if scope == "session" {
+    sql += " AND s.session_id = ?"
+  } else if scope == "worktree" {
+    sql += " AND s.worktree = ?"
+  }
+  sql += " ORDER BY lu.ord DESC LIMIT ?) ORDER BY ord"
+  let stmt = prepare(store, sql)
+  let mut idx = 1
+  st_bind_text(stmt, idx, source)
+  idx += 1
+  if scope == "session" {
+    st_bind_text(stmt, idx, session_id)
+    idx += 1
+  } else if scope == "worktree" {
+    st_bind_text(stmt, idx, worktree)
+    idx += 1
+  }
+  stmt.bind_int(idx, limit.to_int64()) catch {
+    @store.StoreError(msg) => raise IndexError(msg)
+  }
+  while st_step(stmt) {
+    out.push({ ord: stmt.column_int(0), body: stmt.column_text(1), })
   }
   stmt.finalize()
   out

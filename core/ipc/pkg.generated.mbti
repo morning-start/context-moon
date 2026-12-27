@@ -12,6 +12,8 @@ pub fn connect(String, timeout_ms? : Int32) -> Conn raise IpcError
 
 pub fn default_connect_timeout_ms() -> Int32
 
+pub fn detach(Conn) -> Unit
+
 pub fn disconnect(Conn) -> Unit
 
 pub fn ensure_dir(String) -> Unit raise IpcError
@@ -29,6 +31,8 @@ pub fn names(key? : String) -> Names
 pub fn process_id() -> Int32
 
 pub fn quote_arg(String) -> String
+
+pub fn raw_handle(Conn) -> Int64
 
 pub fn read_line(Conn) -> String? raise IpcError
 

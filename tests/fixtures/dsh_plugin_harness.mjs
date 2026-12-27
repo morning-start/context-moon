@@ -31,7 +31,7 @@ const ctx = {
 };
 const cleanup = mod.apply(ctx);
 check(typeof cleanup === "function", "dsh apply returns cleanup");
-const expected = ["ctx_index", "ctx_search", "ctx_resume", "ctx_stats", "ctx_purge", "ctx_doctor"];
+const expected = ["ctx_execute", "ctx_batch", "ctx_index", "ctx_search", "ctx_resume", "ctx_stats", "ctx_purge", "ctx_doctor"];
 check(expected.every((n) => tools.has(n)) && tools.size === expected.length, "dsh ctx tools registered");
 const tool = tools.get("ctx_search");
 check(tool && typeof tool.execute === "function" && typeof tool.output?.render === "function" && tool.parameters?.required?.includes("queries"), "dsh ctx_search tool shape");

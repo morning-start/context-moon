@@ -29,7 +29,10 @@ fn get_string(map : Map[String, Json], key : String) -> String? raise ToolError 
 }
 
 ///|
-fn get_string_array(map : Map[String, Json], key : String) -> Array[String] raise ToolError {
+fn get_string_array(
+  map : Map[String, Json],
+  key : String,
+) -> Array[String] raise ToolError {
   match map.get(key) {
     None => raise fail("missing argument '" + key + "'")
     Some(Json::Array(items)) => {
@@ -55,7 +58,10 @@ fn as_object(args : Json) -> Map[String, Json] raise ToolError {
 }
 
 ///|
-fn check_keys(map : Map[String, Json], allowed : Array[String]) -> Unit raise ToolError {
+fn check_keys(
+  map : Map[String, Json],
+  allowed : Array[String],
+) -> Unit raise ToolError {
   for key in map.keys() {
     if !allowed.contains(key) {
       raise fail("unknown argument '" + key + "'")
@@ -64,9 +70,16 @@ fn check_keys(map : Map[String, Json], allowed : Array[String]) -> Unit raise To
 }
 
 ///|
-fn tool_obj(name : String, description : String, props : Array[(String, Json)], required : Array[String]) -> Json {
+fn tool_obj(
+  name : String,
+  description : String,
+  props : Array[(String, Json)],
+  required : Array[String],
+) -> Json {
   let req : Array[Json] = []
-  for r in required { req.push(Json::string(r)) }
+  for r in required {
+    req.push(Json::string(r))
+  }
   let schema = Json::object(
     Map::from_array([
       ("type", Json::string("object")),
@@ -100,6 +113,41 @@ fn prop(name : String, typ : String, description : String) -> (String, Json) {
 pub fn list_tools() -> Array[Json] {
   [
     tool_obj(
+      "ctx_execute",
+      "Run a short program or shell command in the project directory and return its bounded output. When output may be large, set 'intent' so matching lines come back and the full output stays searchable with ctx_search.",
+      [
+        prop(
+          "language", "string", "shell, powershell, javascript, typescript, python, or a program on PATH",
+        ),
+        prop("code", "string", "code or script to run"),
+        prop(
+          "file", "string", "optional local file path exposed to the code as CTX_FILE",
+        ),
+        prop(
+          "intent", "string", "what you need from the output; enables indexed, intent-matched output",
+        ),
+        prop(
+          "timeoutMs", "number", "timeout in milliseconds (default and maximum 600000)",
+        ),
+        prop(
+          "background", "boolean", "start the program in the background and return its pid",
+        ),
+        prop(
+          "summary", "boolean", "include the exit status and an echo of the code",
+        ),
+      ],
+      ["language", "code"],
+    ),
+    tool_obj(
+      "ctx_batch",
+      "Run several shell commands, index their combined output, and answer several search queries over it in one call.",
+      [
+        prop("commands", "array", "shell commands to run in order"),
+        prop("queries", "array", "queries to answer over the combined output"),
+      ],
+      ["commands", "queries"],
+    ),
+    tool_obj(
       "ctx_index",
       "Index text, a file path, or a named source into the shared Context Mode database so it can be searched later.",
       [
@@ -114,7 +162,9 @@ pub fn list_tools() -> Array[Json] {
       "Search indexed content in the current session, worktree, or project scope.",
       [
         prop("queries", "array", "list of query strings"),
-        prop("scope", "string", "session | worktree | project (default worktree)"),
+        prop(
+          "scope", "string", "session | worktree | project (default worktree)",
+        ),
       ],
       ["queries"],
     ),
@@ -159,57 +209,148 @@ fn read_file(path : String) -> String raise ToolError {
 }
 
 ///|
-fn ctx_index(store : @store.Store, session_id : String, worktree : String, agent : String, args : Json) -> ToolOutcome raise ToolError {
+fn ctx_index(
+  store : @store.Store,
+  session_id : String,
+  worktree : String,
+  agent : String,
+  args : Json,
+) -> ToolOutcome raise ToolError {
   let map = as_object(args)
   check_keys(map, ["content", "path", "source"])
   let content = get_string(map, "content")
   let path = get_string(map, "path")
   let source = get_string(map, "source")
   let (text, default_label) = match (content, path) {
-    (Some(c), _) => (c, "ctx_index:" + session_id + ":" + @env.now().to_string())
+    (Some(c), _) =>
+      (c, "ctx_index:" + session_id + ":" + @env.now().to_string())
     (None, Some(p)) => (read_file(p), p)
     (None, None) => raise fail("ctx_index requires 'content' or 'path'")
   }
-  let label = match source { Some(s) => s; None => default_label }
-  let result = @index.index_text(store, session_id, worktree, agent, label, text) catch {
+  let label = match source {
+    Some(s) => s
+    None => default_label
+  }
+  let result = @index.index_text(
+    store, session_id, worktree, agent, label, text,
+  ) catch {
     @index.IndexError(msg) => raise fail(msg)
   }
   {
-    text : "Indexed \"" + label + "\": " + result.chunk_count.to_string() + " chunks (" + result.bytes_total.to_string() + " bytes).",
-    is_error : false,
+    text: "Indexed \"" +
+    label +
+    "\": " +
+    result.chunk_count.to_string() +
+    " chunks (" +
+    result.bytes_total.to_string() +
+    " bytes).",
+    is_error: false,
   }
 }
 
 ///|
-fn ctx_search(store : @store.Store, session_id : String, worktree : String, args : Json) -> ToolOutcome raise ToolError {
+fn ctx_search(
+  store : @store.Store,
+  session_id : String,
+  worktree : String,
+  args : Json,
+) -> ToolOutcome raise ToolError {
   let map = as_object(args)
-  check_keys(map, ["queries", "scope"])
+  check_keys(map, ["queries", "scope", "source"])
   let queries = get_string_array(map, "queries")
-  if queries.length() == 0 { raise fail("queries must not be empty") }
-  let scope = match get_string(map, "scope") { Some(s) => s; None => "worktree" }
+  if queries.length() == 0 {
+    raise fail("queries must not be empty")
+  }
+  let scope = match get_string(map, "scope") {
+    Some(s) => s
+    None => "worktree"
+  }
   if scope != "session" && scope != "worktree" && scope != "project" {
     raise fail("scope must be session, worktree, or project")
   }
+  let source = get_string(map, "source")
   let seen : Array[Int64] = []
   let lines : Array[String] = []
   for q in queries {
-    let hits = @index.search(store, q, session_id, worktree, scope, 5) catch {
-      @index.IndexError(msg) => raise fail(msg)
+    let trimmed = q.trim()
+    let mut handled = false
+    match source {
+      Some(label) if label != "" => {
+        if trimmed == "" {
+          let source_hits = @index.source_lines(
+            store, session_id, worktree, scope, label, 8,
+          ) catch {
+            @index.IndexError(msg) => raise fail(msg)
+          }
+          for hit in source_hits {
+            lines.push(
+              "[" + label + "] line=" + hit.ord.to_string() + ": " + hit.body,
+            )
+          }
+        } else {
+          let hits = @index.search_source(
+            store, q, session_id, worktree, scope, label, 5,
+          ) catch {
+            @index.IndexError(msg) => raise fail(msg)
+          }
+          for hit in hits {
+            if !seen.contains(hit.rowid) {
+              seen.push(hit.rowid)
+              let label_text = if hit.label == "" {
+                "source " + hit.source_id.to_string()
+              } else {
+                hit.label
+              }
+              lines.push(
+                "[" +
+                label_text +
+                "] session=" +
+                hit.session_id +
+                " line=" +
+                hit.ord.to_string() +
+                ": " +
+                hit.snippet,
+              )
+            }
+          }
+        }
+        handled = true
+      }
+      _ => ()
     }
-    for hit in hits {
-      if !seen.contains(hit.rowid) {
-        seen.push(hit.rowid)
-        let label = if hit.label == "" { "source " + hit.source_id.to_string() } else { hit.label }
-        lines.push(
-          "[" + label + "] session=" + hit.session_id + " line=" + hit.ord.to_string() + ": " + hit.snippet,
-        )
+    if !handled {
+      if trimmed == "" {
+        raise fail("empty queries require a non-empty 'source' label")
+      }
+      let hits = @index.search(store, q, session_id, worktree, scope, 5) catch {
+        @index.IndexError(msg) => raise fail(msg)
+      }
+      for hit in hits {
+        if !seen.contains(hit.rowid) {
+          seen.push(hit.rowid)
+          let label = if hit.label == "" {
+            "source " + hit.source_id.to_string()
+          } else {
+            hit.label
+          }
+          lines.push(
+            "[" +
+            label +
+            "] session=" +
+            hit.session_id +
+            " line=" +
+            hit.ord.to_string() +
+            ": " +
+            hit.snippet,
+          )
+        }
       }
     }
   }
   if lines.length() == 0 {
     return {
-      text : "No matches in scope " + scope + " for: " + queries.join(", "),
-      is_error : false,
+      text: "No matches in scope " + scope + " for: " + queries.join(", "),
+      is_error: false,
     }
   }
   let mut out = "Matches in scope " + scope + ":\n"
@@ -218,16 +359,22 @@ fn ctx_search(store : @store.Store, session_id : String, worktree : String, args
     out += i.to_string() + ". " + line + "\n"
     i += 1
   }
-  { text : out, is_error : false }
+  { text: out, is_error: false, }
 }
 
 ///|
 fn step(stmt : @store.Stmt) -> Bool raise ToolError {
-  stmt.step() catch { @store.StoreError(msg) => raise fail(msg) }
+  stmt.step() catch {
+    @store.StoreError(msg) => raise fail(msg)
+  }
 }
 
 ///|
-fn ctx_resume(store : @store.Store, session_id : String, args : Json) -> ToolOutcome raise ToolError {
+fn ctx_resume(
+  store : @store.Store,
+  session_id : String,
+  args : Json,
+) -> ToolOutcome raise ToolError {
   let map = as_object(args)
   check_keys(map, ["seq"])
   let seq : Int64? = match map.get("seq") {
@@ -238,60 +385,111 @@ fn ctx_resume(store : @store.Store, session_id : String, args : Json) -> ToolOut
   }
   match seq {
     Some(s) => {
-      let stmt = store.prepare("SELECT body FROM events WHERE seq = ? AND session_id = ?") catch {
+      let stmt = store.prepare(
+        "SELECT body FROM events WHERE seq = ? AND session_id = ?",
+      ) catch {
         @store.StoreError(msg) => raise fail(msg)
       }
-      stmt.bind_int(1, s) catch { @store.StoreError(msg) => raise fail(msg) }
-      stmt.bind_text(2, session_id) catch { @store.StoreError(msg) => raise fail(msg) }
+      stmt.bind_int(1, s) catch {
+        @store.StoreError(msg) => raise fail(msg)
+      }
+      stmt.bind_text(2, session_id) catch {
+        @store.StoreError(msg) => raise fail(msg)
+      }
       let ok = stmt.step() catch { @store.StoreError(msg) => raise fail(msg) }
       let body = if ok { stmt.column_text(0) } else { "" }
       stmt.finalize()
-      if !ok { raise fail("no event with seq " + s.to_string() + " in this session") }
-      { text : body, is_error : false }
+      if !ok {
+        raise fail("no event with seq " + s.to_string() + " in this session")
+      }
+      { text: body, is_error: false, }
     }
     None => {
-      let stmt = store.prepare("SELECT seq, kind, body FROM events WHERE session_id = ? ORDER BY seq DESC LIMIT 5") catch {
+      let stmt = store.prepare(
+        "SELECT seq, kind, body FROM events WHERE session_id = ? ORDER BY seq DESC LIMIT 5",
+      ) catch {
         @store.StoreError(msg) => raise fail(msg)
       }
-      stmt.bind_text(1, session_id) catch { @store.StoreError(msg) => raise fail(msg) }
+      stmt.bind_text(1, session_id) catch {
+        @store.StoreError(msg) => raise fail(msg)
+      }
       let lines : Array[String] = []
       while step(stmt) {
         let body = stmt.column_text(2)
-        let short = if body.length() > 400 { body.substring(end=400) + "..." } else { body }
-        lines.push("#" + stmt.column_int(0).to_string() + " " + stmt.column_text(1) + ": " + short)
+        let short = if body.length() > 400 {
+          body.substring(end=400) + "..."
+        } else {
+          body
+        }
+        lines.push(
+          "#" +
+          stmt.column_int(0).to_string() +
+          " " +
+          stmt.column_text(1) +
+          ": " +
+          short,
+        )
       }
       stmt.finalize()
-      let out = if lines.length() == 0 { "No events for this session." } else { "Recent events:\n" + lines.join("\n") }
-      { text : out, is_error : false }
+      let out = if lines.length() == 0 {
+        "No events for this session."
+      } else {
+        "Recent events:\n" + lines.join("\n")
+      }
+      { text: out, is_error: false, }
     }
   }
 }
 
 ///|
-fn ctx_stats(store : @store.Store, session_id : String, args : Json) -> ToolOutcome raise ToolError {
+fn ctx_stats(
+  store : @store.Store,
+  session_id : String,
+  args : Json,
+) -> ToolOutcome raise ToolError {
   let map = as_object(args)
   check_keys(map, [])
-  let out = @admin.stats(store, session_id) catch { @admin.AdminError(m) => raise fail(m) }
-  { text : out, is_error : false }
+  let out = @admin.stats(store, session_id) catch {
+    @admin.AdminError(m) => raise fail(m)
+  }
+  { text: out, is_error: false, }
 }
 
 ///|
-fn ctx_purge(store : @store.Store, session_id : String, args : Json) -> ToolOutcome raise ToolError {
+fn ctx_purge(
+  store : @store.Store,
+  session_id : String,
+  args : Json,
+) -> ToolOutcome raise ToolError {
   let map = as_object(args)
   check_keys(map, ["session", "source", "project"])
   let target_session : String? = match map.get("session") {
     None => None
     Some(Json::Null) => None
     Some(Json::True) => Some(session_id)
-    Some(Json::String(s)) => if s == session_id { Some(s) } else { raise fail("session purge is limited to the current session") }
+    Some(Json::String(s)) =>
+      if s == session_id {
+        Some(s)
+      } else {
+        raise fail("session purge is limited to the current session")
+      }
     Some(_) => raise fail("'session' must be true or the current session id")
   }
   let source = get_string(map, "source")
-  let project = match map.get("project") { Some(Json::True) => true; _ => false }
-  let count = (if target_session is Some(_) { 1 } else { 0 }) + (if source is Some(_) { 1 } else { 0 }) + (if project { 1 } else { 0 })
-  if count != 1 { raise fail("ctx_purge requires exactly one of session, source, or project") }
-  let out = @admin.purge(store, target_session, source, project) catch { @admin.AdminError(m) => raise fail(m) }
-  { text : out, is_error : false }
+  let project = match map.get("project") {
+    Some(Json::True) => true
+    _ => false
+  }
+  let count = (if target_session is Some(_) { 1 } else { 0 }) +
+    (if source is Some(_) { 1 } else { 0 }) +
+    (if project { 1 } else { 0 })
+  if count != 1 {
+    raise fail("ctx_purge requires exactly one of session, source, or project")
+  }
+  let out = @admin.purge(store, target_session, source, project) catch {
+    @admin.AdminError(m) => raise fail(m)
+  }
+  { text: out, is_error: false, }
 }
 
 ///|
@@ -299,12 +497,22 @@ fn ctx_doctor(store : @store.Store, args : Json) -> ToolOutcome raise ToolError 
   let map = as_object(args)
   check_keys(map, [])
   let out = @admin.doctor(store) catch { @admin.AdminError(m) => raise fail(m) }
-  { text : out, is_error : false }
+  { text: out, is_error: false, }
 }
 
 ///|
-pub fn call(store : @store.Store, session_id : String, worktree : String, agent : String, name : String, args : Json) -> ToolOutcome raise ToolError {
+pub fn call_at(
+  store : @store.Store,
+  session_id : String,
+  worktree : String,
+  cwd : String,
+  agent : String,
+  name : String,
+  args : Json,
+) -> ToolOutcome raise ToolError {
   match name {
+    "ctx_execute" => ctx_execute(store, session_id, worktree, agent, cwd, args)
+    "ctx_batch" => ctx_batch(store, session_id, worktree, agent, cwd, args)
     "ctx_index" => ctx_index(store, session_id, worktree, agent, args)
     "ctx_search" => ctx_search(store, session_id, worktree, args)
     "ctx_resume" => ctx_resume(store, session_id, args)
@@ -313,4 +521,16 @@ pub fn call(store : @store.Store, session_id : String, worktree : String, agent 
     "ctx_doctor" => ctx_doctor(store, args)
     _ => raise fail("unknown tool: " + name)
   }
+}
+
+///|
+pub fn call(
+  store : @store.Store,
+  session_id : String,
+  worktree : String,
+  agent : String,
+  name : String,
+  args : Json,
+) -> ToolOutcome raise ToolError {
+  call_at(store, session_id, worktree, worktree, agent, name, args)
 }

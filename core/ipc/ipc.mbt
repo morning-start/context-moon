@@ -44,6 +44,12 @@ extern "c" fn cm_ipc_write_line_raw(handle : Int64, line : Bytes) -> Int32 = "cm
 extern "c" fn cm_ipc_conn_close_raw(handle : Int64) -> Unit = "cm_ipc_conn_close"
 
 ///|
+extern "c" fn cm_ipc_conn_pipe_raw(handle : Int64) -> Int64 = "cm_ipc_conn_pipe"
+
+///|
+extern "c" fn cm_ipc_conn_detach_raw(handle : Int64) -> Unit = "cm_ipc_conn_detach"
+
+///|
 #borrow(mutex_name)
 extern "c" fn cm_ipc_lock_acquire_raw(mutex_name : Bytes) -> Int32 = "cm_ipc_lock_acquire"
 

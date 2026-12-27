@@ -8,6 +8,8 @@ import {
 // Values
 pub fn call(@store.Store, String, String, String, String, Json) -> ToolOutcome raise ToolError
 
+pub fn call_at(@store.Store, String, String, String, String, String, Json) -> ToolOutcome raise ToolError
+
 pub fn list_tools() -> Array[Json]
 
 // Errors
