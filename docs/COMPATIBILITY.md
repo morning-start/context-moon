@@ -108,7 +108,7 @@ hook 路径的内部失败按 fail-open 返回，成功/放行不应产生非零
 | 运行兼容 | 双调用名、bare-pipe MCP、`server/mcp`、`hook` 两种形式、`--agent` 接受、MCP server/工具名 | M1 |
 | 数据兼容 | 共享 `.context-mode`、`context.db` schema、`CONTEXT_MODE_DATA_DIR`、上游数据双向读写 | M1 起持续 |
 | 核心工具兼容 | `ctx_index/search/resume`，再补齐统计/诊断/清理 | M1–M2 |
-| 执行工具兼容 | `ctx_execute`、`ctx_batch` | M4 |
+| 执行工具兼容 | `ctx_execute`、`ctx_batch` | M4（基础实现，见 M4-FINDINGS） |
 | 宿主身份兼容 | 插件名/服务键/skills 名沿用上游；四个宿主接入 | M3 |
 | 运维与发行兼容 | `doctor`、`setup`、`upgrade`、`ctx_upgrade`、别名分发/冲突处理 | M2（doctor）/ M5（其余） |
 | 完整验收 | 双名调用、上游 fixtures、外部调用样例、共享数据回归 | M5 |
@@ -125,4 +125,3 @@ hook 路径的内部失败按 fail-open 返回，成功/放行不应产生非零
 5. 宿主插件身份：Claude/Codex/Pi/DSH 的插件名、MCP server 键、工具前缀与上游同类安装对照记录。
 6. `CONTEXT_MODE_DATA_DIR` 生效；默认目录行为一致。
 7. 不支持的 agent/platform 的 hook 走 fail-open，并有日志；不伪造成功。
-

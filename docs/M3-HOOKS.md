@@ -11,12 +11,12 @@
 | `hosts/claude-code/hooks/hooks.json` | `SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`PostToolUseFailure` → `context-moon hook --agent claude-code`（timeout 5s），带 matcher |
 | `hosts/codex/.codex-plugin/{plugin.json,hooks.json,mcp.json}` | 插件名 `context-mode`；hooks 的 `SessionStart/UserPromptSubmit/PreToolUse/PostToolUse` → `context-moon hook --agent codex`；MCP 为 `context-moon mcp --agent codex` |
 | `hosts/pi/{package.json,index.js}` | Pi 原生 ESM 扩展：`before_agent_start`/`input`/`tool_call`/`tool_result`/`session_compact`/`session_shutdown` 接 RPC；`registerTool` 注册 `ctx_*` 并走 `tool` CLI 桥 |
-| `hosts/dsh/{package.json,cordis.patch.yml,index.js,locale,icon.svg}` | DSH 伴生 bundle（`@context-moon/dsh-plugin`，行 id `context-moon`）：直接注册 6 个 `ctx_*` DSH 工具；`tools/pre-execute`/`tools/post-execute` → `context-moon hook --agent dsh`；与 enhance 无依赖 |
+| `hosts/dsh/{package.json,cordis.patch.yml,index.js,locale,icon.svg}` | DSH 伴生 bundle（`@context-moon/dsh-plugin`，行 id `context-moon`）：直接注册 8 个 `ctx_*` DSH 工具（M4 新增 `ctx_execute`/`ctx_batch`）；`tools/pre-execute`/`tools/post-execute` → `context-moon hook --agent dsh`；与 enhance 无依赖 |
 | `cmd/context-moon/hook_adapter.mbt` | 统一宿主事件适配：字段别名（snake/camel）、事件归一化、Claude/Codex/Pi/DSH 输出形状、`tool`/`tools` 桥、canonical RPC 调用 |
 | `tests/m3-hooks.ps1` + fixtures | 校验 Claude/Codex host 配置并逐事件实测响应形状与 DB 副作用 |
 | `tests/m3-pi.ps1` + fixtures | mock Pi harness 实测扩展事件、工具注册/调用与 DB/FTS 副作用 |
 | `tests/m3-dsh.ps1` + fixtures | mock DSH context harness 实测 bundle 元数据、工具注册、pre/post hooks 与 DB/FTS 副作用 |
-| `tests/m3-dsh-sandbox.ps1` + `tests/fixtures/dsh-sandbox-probe/` | 隔离 `DSH_HOME` + shipped `headless` profile 中真实启动 DSH，安装 bundle 后验证 6 个 `ctx_*` 工具的实际调用、pre/post hooks、session 隔离与 purge |
+| `tests/m3-dsh-sandbox.ps1` + `tests/fixtures/dsh-sandbox-probe/` | 隔离 `DSH_HOME` + shipped `headless` profile 中真实启动 DSH，安装 bundle 后验证 8 个 `ctx_*` 工具可见、其中 6 个实际调用，以及 pre/post hooks、session 隔离与 purge |
 | `tests/m3-upstream-replay.ps1` + `tests/fixtures/official/` | 官方 Claude 2.1.283 / Codex 0.156.1 字段形状的 host payload replay；覆盖 allow/deny/replace/无 replace、hint once、unknown agent、toolerr 元数据 |
 
 ## 2. 事件与响应映射
@@ -54,9 +54,9 @@ moon test  --target native   # 30/30
 
 `tests/m3-pi.ps1` 通过项：package identity；SessionStart 注入 `ctx_resume` 上下文；`ctx_*` 注册；input 静默记录；`tool_call` 大文件整读 block；`tool_result` 指针替换 + 保留 `structuredContent`；`ctx_search` 经 tool bridge 执行；ctx 工具输出不重复索引；compact 后 `before_agent_start` 返回 patch；DB 验证 Pi prompt/source/FTS/integrity。
 
-`tests/m3-dsh.ps1` 通过项：package manifest/patch/locale/icon（伴生插件无 enhance 依赖）；mock DSH context 注册 6 个工具与 pre/post hooks；pre 大文件整读 deny 与 allow 透传；post 文本大结果替换、非文本结果只索引不替换；`ctx_search` 经 tool bridge；ctx 工具输出不重复索引；cleanup；DB 验证 sources/events/FTS/integrity。
+`tests/m3-dsh.ps1` 通过项：package manifest/patch/locale/icon（伴生插件无 enhance 依赖）；mock DSH context 注册 8 个工具与 pre/post hooks；pre 大文件整读 deny 与 allow 透传；post 文本大结果替换、非文本结果只索引不替换；`ctx_search` 经 tool bridge；ctx 工具输出不重复索引；cleanup；DB 验证 sources/events/FTS/integrity。
 
-`tests/m3-dsh-sandbox.ps1` 是真实 DSH sandbox 验证：用隔离 `_build/dsh-sandbox-home` 和 shipped `headless` profile，不修改用户 profile；`dsh plugin add` 安装 `hosts/dsh` 与一个探针 bundle 后真实启动。通过项：composed `context-moon` row；`agent/pre-step` 时 DSH 能看到全部 6 个 `ctx_*` 工具；真实 DSH `read` 大文件被 pre hook 拒绝；真实 DSH ranged read 的 39,924B 输出被 post hook 替换；随后实际调用 `ctx_index`、`ctx_search`、`ctx_resume`、`ctx_stats`、`ctx_doctor`、`ctx_purge`：索引/检索、scope 会话隔离、doctor、source purge 后 FTS 无残留均通过。headless 因沙箱无模型凭据在模型请求处 `MISSING_CREDENTIAL` 结束，不影响已完成的插件激活/工具/hook 验证。
+`tests/m3-dsh-sandbox.ps1` 是真实 DSH sandbox 验证：用隔离 `_build/dsh-sandbox-home` 和 shipped `headless` profile，不修改用户 profile；`dsh plugin add` 安装 `hosts/dsh` 与一个探针 bundle 后真实启动。通过项：composed `context-moon` row；`agent/pre-step` 时 DSH 能看到全部 8 个 `ctx_*` 工具；真实 DSH `read` 大文件被 pre hook 拒绝；真实 DSH ranged read 的 39,924B 输出被 post hook 替换；随后实际调用 `ctx_index`、`ctx_search`、`ctx_resume`、`ctx_stats`、`ctx_doctor`、`ctx_purge`：索引/检索、scope 会话隔离、doctor、source purge 后 FTS 无残留均通过。`ctx_execute`/`ctx_batch` 在沙盒内仅验证可见，实际调用由 `tests/m4-exec.ps1` 覆盖。headless 因沙箱无模型凭据在模型请求处 `MISSING_CREDENTIAL` 结束，不影响已完成的插件激活/工具/hook 验证。
 
 ## 4. 限制 / 未验证
 
@@ -66,7 +66,7 @@ moon test  --target native   # 30/30
 - `PostToolUseFailure` 只入库、不替换（安全默认）；`UserPromptSubmit` 不做召回提示（M2 范围）。
 - Pi 扩展尚未在真实 Pi 安装加载；`tests/m3-pi.ps1` 是 mock Pi API + 真实 CLI/daemon 的 harness。Pi 扩展 API 版本差异、`registerTool` schema 细节和事件对象字段需在真实 Pi 复核。
 - Pi 每次事件/工具调用都 spawn 原生 CLI；未做长连接/批处理优化（引擎无 Node 依赖的代价）。
-- DSH 伴生插件已在隔离 `DSH_HOME` + `headless` profile 中真实加载：DSH 接受了 raw ToolDefinition、schema、pre/post hooks，6 个 `ctx_*` 工具均已实际调用（含 scope 隔离与 purge）。仍未安装进当前用户 profile，也未做含模型凭据的完整模型回合；locale/icon 的真实管理页渲染未验证。
+- DSH 伴生插件已在隔离 `DSH_HOME` + `headless` profile 中真实加载：DSH 接受了 raw ToolDefinition、schema、pre/post hooks，8 个 `ctx_*` 工具均已注册可见，其中 6 个已实际调用（含 scope 隔离与 purge）；`ctx_execute`/`ctx_batch` 的调用走 CLI 桥由 `tests/m4-exec.ps1` 覆盖。仍未安装进当前用户 profile，也未做含模型凭据的完整模型回合；locale/icon 的真实管理页渲染未验证。
 - DSH 伴生插件当前只覆盖工具面和 pre/post 工具 hooks；`SessionStart`/`UserPromptSubmit`/压缩生命周期未接。`dsh-context-enhance` 的 Provider 路线仍未实现/切换，与本伴生插件无关。
 - 上游 `context-mode@2.2.25` 基线尚未重新拉取；本机参考为缓存 2.2.24 与官方仓库文档。
 

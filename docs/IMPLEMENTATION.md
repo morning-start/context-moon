@@ -1,6 +1,7 @@
 # 实施与验收
 
-> 状态：尚未实现。本文件是给后续实现会话的工作地图；实现时可以调整顺序，但必须先改文档再改代码。
+> 状态（2026-12-26）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 未开始。
+> 本文件是给后续实现会话的工作地图；实现时可以调整顺序，但必须先改文档再改代码。
 
 ## 1. 开工前检查
 
@@ -111,7 +112,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 ### M3 — 宿主接入
 
 - [~] **DSH 伴生插件**（本仓库 `hosts/dsh/`）：独立 DSH bundle；工具面 + pre/post hooks；不依赖 enhance。
-      — 部分完成：bundle/manifest/locale/icon + 6 个 `ctx_*` 工具 + pre/post hooks；`tests/m3-dsh.ps1` 的 mock DSH harness 与 `tests/m3-dsh-sandbox.ps1` 的隔离 DSH_HOME/headless 真加载均通过；未安装进当前用户 profile、未做含模型凭据的完整回合。
+      — 部分完成：bundle/manifest/locale/icon + 8 个 `ctx_*` 工具（M4 新增 `ctx_execute`/`ctx_batch`）+ pre/post hooks；`tests/m3-dsh.ps1` 的 mock DSH harness 与 `tests/m3-dsh-sandbox.ps1` 的隔离 DSH_HOME/headless 真加载均通过；沙盒里可见 8 个工具，实际调用 6 个（`ctx_execute`/`ctx_batch` 由 `tests/m4-exec.ps1` 覆盖）；未安装进当前用户 profile、未做含模型凭据的完整回合。
 - [ ] **DSH Provider**（`dsh-context-enhance` 仓库，独立路线）：Provider/工具管线改为调本机 RPC；不再每会话 npx 上游 MCP；
       保持 Provider ID/MCP server 键/工具名 `context-mode`/`ctx_*` 不变；覆盖 pre/post、session、压缩提示；
       与 forge 的压缩/注入共存有测试或明确约束。
@@ -130,14 +131,21 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 
 ### M4 — 执行工具与完整化
 
-- [ ] `ctx_execute`：语言/命令到子进程的映射、项目目录、输出上限、默认/最大超时、`file`/`intent` 等语义；
+- [x] `ctx_execute`：语言/命令到子进程的映射、项目目录、输出上限、默认/最大超时、`file`/`intent` 等语义；
       杀整个进程树、清理危险环境变量（参考上游 `docs/algorithms.md` 的 sandbox 行为）。
-- [ ] `ctx_batch`：多命令 + 检索一次完成；索引与 `ctx_execute`/`ctx_search` 同源。
-- [ ] 更新 pre-tool 的拒绝提示，指向已实现的 `ctx_execute`；按上下游路径匹配（Bash/PowerShell 等）验证。
+      — 已实现基础版（`core/exec` + `core/tools`）；Windows 用 Job Object 杀进程树，清理 `NODE_OPTIONS` 等变量；`tests/m4-exec.ps1` 覆盖 shell/powershell/javascript、超时、环境、`file`、background 与大输出索引；POSIX 路径未实测。
+- [x] `ctx_batch`：多命令 + 检索一次完成；索引与 `ctx_execute`/`ctx_search` 同源。
+      — 已实现；小输出本地检索，大输出写入共享索引并返回查询结果/指针；`tests/m4-exec.ps1` 覆盖。
+- [x] 更新 pre-tool 的拒绝提示，指向已实现的 `ctx_execute`；按上下游路径匹配（Bash/PowerShell 等）验证。
+      — read 拒绝文案已更新并指向 `ctx_execute`（`m2-gate` 已更新断言）；尚未实现针对 Bash/PowerShell 等 shell 命令的 pre-tool 策略。
 - [ ] 可选：URL 索引、更多语言运行时探测、平台适配；未做能力必须明确报错。
 
 验收：Windows/Linux（至少目标平台）上超时/取消能杀掉子进程树；输出上限与完整索引行为正确；
 不因执行工具阻塞 daemon 的其他请求。
+
+> M4 状态（2026-12-27）：**部分完成**。执行工具与 gate 已落地（`tests/m4-exec.ps1` → `M4_EXEC_OK`）；
+> `ctx_execute`/`ctx_batch` 已交由短命 worker 执行，daemon 在长执行期间仍可快速服务其他请求（gate 已验证）。
+> 未完成：POSIX 路径未实测；pre-tool shell 策略、URL 索引未做。详见 [M4-FINDINGS.md](M4-FINDINGS.md)。
 
 ### M5 — 兼容收尾、硬化与发布
 

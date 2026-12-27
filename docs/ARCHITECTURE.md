@@ -112,12 +112,15 @@
 - 与 context-forge 共存时，不能假设双方会发对方的信号；DSH 适配器需覆盖原生压缩和 forge surface replace 路径，
   且遵守本仓/forge 的单写者、预算边界（见 [HOSTS.md](HOSTS.md)）。
 
-### 3.5 执行（后续阶段）
+### 3.5 执行工具（M4 基础实现）
 
 - `ctx_execute` / `ctx_batch` 由引擎在项目目录启动本机子进程，捕获 stdout，截取不超过统一上限的输出；
   超时杀整个进程树；清理危险的预加载环境变量；不经过 shell 拼接来规避转义问题。
 - 它是用户代码执行器，不是真正的安全沙箱；默认限制、超时和错误文本必须说清楚。
 - 共享 daemon 是执行器宿主；宿主若要委托自己的沙箱，需要后续显式扩展 RPC，v1 不做。
+- 当前实现状态：Windows 已用 Job Object 杀进程树并清理由上游行为推导出的预加载环境变量；
+  `ctx_execute`/`ctx_batch` 的 `tool.call` 由 daemon 交给短命 worker 进程执行并直接写回客户端管道，
+  daemon 保持对其他连接的响应（见 M4-FINDINGS）。
 
 ## 4. 共享实例与并发模型
 

@@ -1,7 +1,8 @@
 # context-moon 文档
 
-> **状态（2026-12-26）：设计文档阶段。** 本仓库当前只有 MoonBit 模板，尚未开始实现。
-> 实现阶段以本目录为入口；代码、测试和宿主接入包按这些文档落地。
+> **状态（2026-12-26）：M0–M2 已完成，M3 主链路与 DSH 沙盒验证通过，M4 执行工具已实现基础版并通过本地 gate。**
+> `ctx_upgrade`、`setup`/`upgrade` 与打包发布（M5）、daemon 对其他长操作的通用并发化与 POSIX 执行路径实测仍未完成；
+> 进度与未完成项以 [IMPLEMENTATION.md](IMPLEMENTATION.md) 和 [M4-FINDINGS.md](M4-FINDINGS.md) 为准。
 
 ## 一句话目标
 
@@ -28,6 +29,7 @@
 | 12 | [M2-COMPLETION.md](M2-COMPLETION.md) | M2 完成：idle 退出、LRU 句柄池、owner 标记、版本拒绝、并发压力验收 |
 | 13 | [M3-HOOKS.md](M3-HOOKS.md) | M3 第一段：Claude Code/Codex/Pi/DSH 伴生插件 hooks 与事件适配、限制与下一步 |
 | 14 | [OFFICIAL-TESTS.md](OFFICIAL-TESTS.md) | 官方 2.2.25 测试对照：已复刻行为、已修复差异与尚未覆盖项 |
+| 15 | [M4-FINDINGS.md](M4-FINDINGS.md) | M4 执行工具：已实现范围、验收证据、限制与未完成项 |
 
 只想快速找回约定时，先看本页「已定结论」和 [CONTRACTS.md](CONTRACTS.md)。
 

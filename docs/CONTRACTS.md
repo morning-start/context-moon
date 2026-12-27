@@ -46,6 +46,24 @@
 - `ctx_upgrade`: `mode?`（升级/卸载）、`confirmDelete?`。
 - `ctx_stats` / `ctx_doctor`: 无参数。
 
+执行工具（M4）当前约定：
+
+- `language`：`shell`、`powershell`、`javascript`、`typescript`、`python`，或 PATH 上可执行程序名。
+  Windows 的 `shell`/`bash`/`sh` 需要 Git Bash（按 Git 安装位置探测，不回退到 WSL 的 `bash.exe`）；
+  非 Windows 的 `shell` 用 `sh`。`powershell` 依次探测 `pwsh`/`powershell`，`javascript`/`typescript` 用 `node`，`python` 探测 `python`/`py`/`python3`。
+- 子进程在请求的 `cwd` 中运行；`file` 解析成绝对路径并写入 `CTX_FILE`；
+  子进程环境移除 `NODE_OPTIONS`、`NODE_*_OPTIONS`、`NODE_REPL_EXTERNAL_MODULE`、`NODE_V8_COVERAGE`、`BUN_OPTIONS`、`DENO_OPTIONS`，
+  并默认设置 `NO_COLOR=1`、`FORCE_COLOR=0`、`PYTHONUTF8=1`。
+- `timeoutMs` 必须为正整数；超过 `EXEC_TIMEOUT_MS` 时按上限处理；超时返回明确错误并杀整个进程树。
+  `background: true` 立即返回 pid，不捕获其输出；`summary: true` 在结果前附退出状态和代码回显。
+- 输出合并 stdout/stderr；非 0 退出码按工具错误返回。合并输出不超过 `OUTPUT_CAP` 时直接返回；
+  超过 `OUTPUT_CAP` 或带 `intent` 时，完整输出写入共享索引并返回有界片段/匹配行与 `ctx_search` 指针。
+  单次捕获上限为 `EXEC_CAPTURE_CAP`，超过时结果明确标记截断。
+- `ctx_batch` 顺序执行 shell 命令并合并输出；大输出写入共享索引；某条命令非 0 退出作为内容返回，不把整个工具标成错误。
+- `ctx_search` 的 `source` 按 source label 精确过滤；带非空 `source` 时允许空 query，用来取回该 source 的末尾行。
+- 通过 daemon 的 `tool.call` 调用 `ctx_execute`/`ctx_batch` 时，daemon 把请求交给短命 worker 进程，
+  worker 直接把响应写回客户端管道；RPC 请求/响应形状不变，daemon 在长执行期间继续服务其他连接。
+
 规则：
 
 1. 工具自身（`ctx_*`）的输出不再被 post-hook 索引/替换，防止递归。
@@ -173,6 +191,7 @@ context-moon version            # 本项目扩展：等价 --version
 | `MAX_CHUNK_BYTES` | `4096` | 单 chunk 上限 |
 | `SEARCH_REPLY_HITS` | `5` | 单次检索返回命中数上限 |
 | `EXEC_TIMEOUT_MS` | `600000` | 执行工具默认/最大超时 |
+| `EXEC_CAPTURE_CAP` | `16777216` | 执行工具单次 stdout+stderr 采集上限（字节，超出明确截断） |
 | `DEFAULT_SCOPE` | `worktree` | `ctx_search` 默认范围 |
 | `DAEMON_IDLE_MS` | `1800000` | daemon 空闲退出时间（30 分钟，可配置） |
 
