@@ -111,6 +111,66 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t cm_cli_read_file(moonbit_bytes_t path) {
   return out;
 }
 
+MOONBIT_FFI_EXPORT int32_t cm_cli_write_file(moonbit_bytes_t path, moonbit_bytes_t data) {
+  FILE *f = NULL;
+#ifdef _WIN32
+  int32_t n = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)n + 1);
+  if (p == NULL) return 0;
+  if (n > 0) memcpy(p, path, (size_t)n);
+  p[n] = '\0';
+  int wl = MultiByteToWideChar(CP_UTF8, 0, p, -1, NULL, 0);
+  if (wl <= 0) { free(p); return 0; }
+  wchar_t *wp = (wchar_t *)malloc((size_t)wl * sizeof(wchar_t));
+  if (wp == NULL) { free(p); return 0; }
+  MultiByteToWideChar(CP_UTF8, 0, p, -1, wp, wl);
+  free(p);
+  f = _wfopen(wp, L"wb");
+  free(wp);
+#else
+  int32_t n = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)n + 1);
+  if (p == NULL) return 0;
+  if (n > 0) memcpy(p, path, (size_t)n);
+  p[n] = '\0';
+  f = fopen(p, "wb");
+  free(p);
+#endif
+  if (f == NULL) return 0;
+  int32_t len = Moonbit_array_length(data);
+  size_t got = len > 0 ? fwrite(data, 1, (size_t)len, f) : 0;
+  int ok = fclose(f) == 0 && got == (size_t)len;
+  return ok ? 1 : 0;
+}
+
+MOONBIT_FFI_EXPORT int32_t cm_cli_delete_file(moonbit_bytes_t path) {
+#ifdef _WIN32
+  int32_t n = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)n + 1);
+  if (p == NULL) return 0;
+  if (n > 0) memcpy(p, path, (size_t)n);
+  p[n] = '\0';
+  int wl = MultiByteToWideChar(CP_UTF8, 0, p, -1, NULL, 0);
+  if (wl <= 0) { free(p); return 0; }
+  wchar_t *wp = (wchar_t *)malloc((size_t)wl * sizeof(wchar_t));
+  if (wp == NULL) { free(p); return 0; }
+  MultiByteToWideChar(CP_UTF8, 0, p, -1, wp, wl);
+  free(p);
+  int ok = _wremove(wp) == 0;
+  free(wp);
+  return ok ? 1 : 0;
+#else
+  int32_t n = Moonbit_array_length(path);
+  char *p = (char *)malloc((size_t)n + 1);
+  if (p == NULL) return 0;
+  if (n > 0) memcpy(p, path, (size_t)n);
+  p[n] = '\0';
+  int ok = remove(p) == 0;
+  free(p);
+  return ok ? 1 : 0;
+#endif
+}
+
 #ifndef _WIN32
 static void cm_cli_buf_append(char **buf, size_t *len, size_t *cap, const char *s) {
   size_t n = strlen(s);

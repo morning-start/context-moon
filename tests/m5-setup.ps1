@@ -75,13 +75,13 @@ Write-Output '=== setup safety and errors ==='
 $r = RunCapture @('setup', '--dry-run', '--agents', 'no-such-host')
 Check ($r.code -eq 2 -and $r.text -match 'unknown agent') 'unknown --agents id exits 2'
 $r = RunCapture @('setup', '--json')
-Check ($r.code -eq 2 -and $r.text -match 'apply is not implemented') 'apply mode refuses to write'
+Check ($r.code -eq 2 -and $r.text -match 'use --list, --dry-run, --repair or --remove') 'bare setup requires an explicit mode'
 $r = RunCapture @('setup')
-Check ($r.code -eq 2 -and $r.text -match 'apply is not implemented') 'bare setup refuses to write'
+Check ($r.code -eq 2 -and $r.text -match 'use --list, --dry-run, --repair or --remove') 'bare setup refuses to write'
 $r = RunCapture @('setup', '--help')
-Check ($r.code -eq 0 -and $r.text -match 'No files are changed') 'setup --help is available'
+Check ($r.code -eq 0 -and $r.text -match 'Read-only host detection' -and $r.text -match '--repair') 'setup --help is available'
 $r = RunCapture @('setup', '--list', '--dry-run')
-Check ($r.code -eq 2 -and $r.text -match 'either --list or --dry-run') 'conflicting read-only modes are rejected'
+Check ($r.code -eq 2 -and $r.text -match 'choose exactly one of --list, --dry-run, --repair or --remove') 'conflicting read-only modes are rejected'
 $after = Snapshot $homeDir
 Check ($before -eq $after) 'read-only setup did not modify or create config files'
 Check (-not (Test-Path (Join-Path $homeDir '.claude\plugins\installed_plugins.json'))) 'missing config files were not created'

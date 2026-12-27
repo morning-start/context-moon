@@ -43,6 +43,9 @@ priv struct HostSpec {
 priv struct SetupOptions {
   list : Bool
   dry_run : Bool
+  repair : Bool
+  remove : Bool
+  yes : Bool
   json : Bool
   help : Bool
   agents : Array[String]?
@@ -63,6 +66,14 @@ fn setup_home() -> String {
     _ => ()
   }
   "."
+}
+
+///|
+fn setup_claude_config_dir() -> String {
+  match @env.get_env_var("CLAUDE_CONFIG_DIR") {
+    Some(v) if v != "" => v
+    _ => setup_home() + "/.claude"
+  }
 }
 
 ///|
@@ -87,11 +98,24 @@ fn setup_list_dir(path : String) -> Array[String] {
 
 ///|
 fn setup_specs(home : String) -> Array[HostSpec] {
-  let claude : Array[String] = [
-    home + "/.claude.json",
-    home + "/.claude/settings.json",
-    home + "/.claude/plugins/installed_plugins.json",
-  ]
+  let claude_dir = setup_claude_config_dir()
+  let custom_claude_dir = match @env.get_env_var("CLAUDE_CONFIG_DIR") {
+    Some(v) if v != "" => true
+    _ => false
+  }
+  let claude : Array[String] = if custom_claude_dir {
+    [
+      claude_dir + "/.claude.json",
+      claude_dir + "/settings.json",
+      claude_dir + "/plugins/installed_plugins.json",
+    ]
+  } else {
+    [
+      home + "/.claude.json",
+      home + "/.claude/settings.json",
+      home + "/.claude/plugins/installed_plugins.json",
+    ]
+  }
   let codex : Array[String] = [
     home + "/.codex/config.toml",
     home + "/.codex/hooks.json",
@@ -117,7 +141,7 @@ fn setup_specs(home : String) -> Array[HostSpec] {
       id: "claude-code",
       hooks: "package",
       install_mode: "marketplace",
-      detect_dir: home + "/.claude",
+      detect_dir: claude_dir,
       paths: claude,
     },
     {
@@ -318,11 +342,23 @@ fn setup_dry_run_json(infos : Array[HostInfo]) -> Json {
 ///|
 fn setup_usage() -> String {
   [
-    "usage: context-moon setup --list [--json] [--agents <ids>]", "       context-moon setup --dry-run [--json] [--agents <ids>]",
-    "", "Read-only host configuration detection for this build:", "  --list        list the first-class hosts and whether each is detected",
+    "usage: context-moon setup --list [--json] [--agents <ids>]",
+    "       context-moon setup --dry-run [--json] [--agents <ids>]",
+    "       context-moon setup --repair --agents claude-code --yes [--json]",
+    "       context-moon setup --remove --agents claude-code --yes [--json]",
+    "",
+    "Read-only host detection:",
+    "  --list        list the first-class hosts and whether each is detected",
     "  --dry-run     scan host config files and report context-moon/context-mode entries",
-    "  --json        emit machine-readable JSON", "  --agents <ids> only these comma-separated ids: claude-code, codex, pi, dsh",
-    "", "No files are changed. Apply/remove/upgrade are not implemented yet.",
+    "  --json        emit machine-readable JSON",
+    "  --agents <ids> claude-code, codex, pi, dsh (comma-separated)",
+    "",
+    "Claude Code apply (run from the repository root):",
+    "  --repair      install context-mode@context-mode from the local marketplace",
+    "  --remove      uninstall context-mode and remove the local marketplace",
+    "  --yes         confirm apply/remove (required in this build)",
+    "",
+    "Only Claude Code apply/remove is implemented; other hosts support --list/--dry-run.",
   ].join("\n")
 }
 
@@ -330,6 +366,9 @@ fn setup_usage() -> String {
 fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
   let mut list = false
   let mut dry_run = false
+  let mut repair = false
+  let mut remove = false
+  let mut yes = false
   let mut json = false
   let mut help = false
   let mut agents : Array[String]? = None
@@ -340,6 +379,12 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
       list = true
     } else if arg == "--dry-run" {
       dry_run = true
+    } else if arg == "--repair" || arg == "--apply" {
+      repair = true
+    } else if arg == "--remove" {
+      remove = true
+    } else if arg == "--yes" || arg == "-y" {
+      yes = true
     } else if arg == "--json" {
       json = true
     } else if arg == "--help" || arg == "-h" {
@@ -372,9 +417,7 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
       arg == "-q" ||
       arg == "--verbose" ||
       arg == "--debug" ||
-      arg == "--no-input" ||
-      arg == "--yes" ||
-      arg == "-y" {
+      arg == "--no-input" {
       ()
     } else {
       raise SetupError("unknown option: " + arg)
@@ -382,17 +425,38 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
     i += 1
   }
   if help {
-    return { list, dry_run, json, help, agents, }
+    return { list, dry_run, repair, remove, yes, json, help, agents, }
   }
-  if list && dry_run {
-    raise SetupError("choose either --list or --dry-run")
-  }
-  if !list && !dry_run {
+  let mode_count = (if list { 1 } else { 0 }) +
+    (if dry_run { 1 } else { 0 }) +
+    (if repair { 1 } else { 0 }) +
+    (if remove { 1 } else { 0 })
+  if mode_count > 1 {
     raise SetupError(
-      "setup apply is not implemented yet; use --list or --dry-run",
+      "choose exactly one of --list, --dry-run, --repair or --remove",
     )
   }
-  { list, dry_run, json, help, agents, }
+  if mode_count == 0 {
+    raise SetupError("use --list, --dry-run, --repair or --remove")
+  }
+  if repair || remove {
+    if !yes {
+      raise SetupError("setup apply/remove requires --yes in this build")
+    }
+    let selected = match agents {
+      Some(ids) => ids
+      None =>
+        raise SetupError(
+          "setup apply/remove requires --agents claude-code",
+        )
+    }
+    if selected.length() != 1 || selected[0] != "claude-code" {
+      raise SetupError(
+        "setup apply/remove currently supports only --agents claude-code",
+      )
+    }
+  }
+  { list, dry_run, repair, remove, yes, json, help, agents, }
 }
 
 ///|
@@ -407,6 +471,12 @@ pub fn run_setup(args : Array[String]) -> Int32 {
   if opts.help {
     println(setup_usage())
     return 0
+  }
+  if opts.repair {
+    return setup_claude_apply(opts.json)
+  }
+  if opts.remove {
+    return setup_claude_remove(opts.json)
   }
   let infos = setup_detect(opts.agents)
   if opts.list {
@@ -423,10 +493,10 @@ pub fn run_setup(args : Array[String]) -> Int32 {
     } else {
       println("setup dry-run (read-only; no files will be changed)")
       setup_print_hosts(infos, true)
-      println("changes: none (apply not implemented)")
+      println("changes: none (read-only)")
     }
     return 0
   }
-  eprintln("setup: apply is not implemented yet; use --dry-run or --list")
+  eprintln("setup: unsupported mode")
   2
 }
