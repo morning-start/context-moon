@@ -1,21 +1,32 @@
-// Whitebox tests for core/ipc. Pipe round-trips are covered by the
-// process-level gate in spike/ipc_core_probe/gate.ps1.
+// Whitebox tests for core/ipc. Endpoint round-trips are covered by the
+// process-level probes (spike/ipc_core_probe/gate.ps1 on Windows and the
+// Linux smoke test in tests/linux).
 
 ///|
 test "names derive from the current user SID and sanitized key" {
   let sid = user_id()
-  assert_true(sid.has_prefix("S-1-"))
   let n = names(key="gate")
   assert_eq(n.key, "gate")
-  assert_eq(n.pipe, "\\\\.\\pipe\\context-moon-" + sid + "-gate")
-  assert_eq(n.mutex, "Local\\context-moon-" + sid + "-gate-singleton")
+  if is_windows() {
+    assert_true(sid.has_prefix("S-1-"))
+    assert_eq(n.pipe, "\\\\.\\pipe\\context-moon-" + sid + "-gate")
+    assert_eq(n.mutex, "Local\\context-moon-" + sid + "-gate-singleton")
+  } else {
+    assert_true(sid.length() > 0)
+    assert_true(n.pipe.has_suffix("/context-moon-" + sid + "-gate.sock"))
+    assert_true(n.mutex.has_suffix("/context-moon-" + sid + "-gate.lock"))
+  }
 }
 
 ///|
 test "names sanitize and cap the key" {
   let n = names(key="a b/c?")
   assert_eq(n.key, "a_b_c_")
-  assert_true(n.pipe.has_suffix("-a_b_c_"))
+  if is_windows() {
+    assert_true(n.pipe.has_suffix("-a_b_c_"))
+  } else {
+    assert_true(n.pipe.has_suffix("-a_b_c_.sock"))
+  }
   let long = names(
     key="kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
   )
@@ -34,9 +45,13 @@ test "lock_acquire is process-wide single instance" {
 
 ///|
 test "ensure_dir creates nested directories idempotently" {
-  let base = match @env.get_env_var("TEMP") {
-    Some(v) => v
-    None => "."
+  let base = match @env.get_env_var("TMPDIR") {
+    Some(v) if v != "" => v
+    _ =>
+      match @env.get_env_var("TEMP") {
+        Some(v) if v != "" => v
+        _ => "/tmp"
+      }
   }
   let path = base +
     "/context-moon-ipc-test-" +
@@ -59,15 +74,26 @@ test "ensure_dir rejects an empty path" {
 
 ///|
 test "quote_arg follows MSVCRT quoting rules" {
-  assert_eq(quote_arg("abc"), "abc")
-  assert_eq(quote_arg(""), "\"\"")
-  assert_eq(quote_arg("a b"), "\"a b\"")
-  assert_eq(quote_arg("a	b"), "\"a	b\"")
-  assert_eq(quote_arg("a\"b"), "\"a\\\"b\"")
-  assert_eq(quote_arg("a\\b c"), "\"a\\b c\"")
-  assert_eq(quote_arg("a b\\"), "\"a b\\\\\"")
-  assert_eq(quote_arg("a\\\\b"), "a\\\\b")
-  assert_eq(quote_arg("C:\\some path\\"), "\"C:\\some path\\\\\"")
+  if is_windows() {
+    assert_eq(quote_arg("abc"), "abc")
+    assert_eq(quote_arg(""), "\"\"")
+    assert_eq(quote_arg("a b"), "\"a b\"")
+    assert_eq(quote_arg("a	b"), "\"a	b\"")
+    assert_eq(quote_arg("a\"b"), "\"a\\\"b\"")
+    assert_eq(quote_arg("a\\b c"), "\"a\\b c\"")
+    assert_eq(quote_arg("a b\\"), "\"a b\\\\\"")
+    assert_eq(quote_arg("a\\\\b"), "a\\\\b")
+    assert_eq(quote_arg("C:\\some path\\"), "\"C:\\some path\\\\\"")
+  } else {
+    assert_eq(quote_arg("abc"), "abc")
+    assert_eq(quote_arg(""), "''")
+    assert_eq(quote_arg("a b"), "'a b'")
+    assert_eq(quote_arg("a	b"), "'a	b'")
+    assert_eq(quote_arg("a'b"), "'a'\\''b'")
+    assert_eq(quote_arg("a\"b"), "'a\"b'")
+    assert_eq(quote_arg("a\\b c"), "'a\\b c'")
+    assert_eq(quote_arg("C:\\some path\\"), "'C:\\some path\\'")
+  }
 }
 
 ///|

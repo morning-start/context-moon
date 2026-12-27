@@ -1,4 +1,5 @@
-// core/ipc: Windows local IPC transport for context-moon.
+// core/ipc: local IPC transport for context-moon (Windows named pipes, POSIX
+// Unix-domain sockets).
 //
 // Public surface (see README.md for the authoritative contract):
 //   names(key?) / user_id() / process_id()
@@ -84,6 +85,12 @@ extern "c" fn cm_ipc_err_embedded_newline_raw() -> Int32 = "cm_ipc_err_embedded_
 extern "c" fn cm_ipc_process_id_raw() -> Int32 = "cm_ipc_process_id"
 
 ///|
+extern "c" fn cm_ipc_is_windows_raw() -> Int32 = "cm_ipc_is_windows"
+
+///|
+extern "c" fn cm_ipc_err_timeout_raw() -> Int32 = "cm_ipc_err_timeout"
+
+///|
 #borrow(path)
 extern "c" fn cm_ipc_ensure_dir_raw(path : Bytes) -> Int32 = "cm_ipc_ensure_dir"
 
@@ -96,7 +103,7 @@ extern "c" fn cm_ipc_spawn_detached_raw(
 
 ///|
 /// Error raised by the IPC transport. Messages start with `ipc <operation>`
-/// and include the Win32 error code and its system text when available.
+/// and include the platform error code and its system text when available.
 pub suberror IpcError {
   IpcError(String)
 }
@@ -115,8 +122,8 @@ pub fn default_connect_timeout_ms() -> Int32 {
 }
 
 ///|
-/// System message for a positive Win32 error code (empty when unavailable).
-pub fn win32_error_text(code : Int32) -> String {
+/// System message for a positive platform error code (empty when unavailable).
+pub fn error_text(code : Int32) -> String {
   if code <= 0 {
     return ""
   }
@@ -124,24 +131,38 @@ pub fn win32_error_text(code : Int32) -> String {
 }
 
 ///|
-fn win32_detail(code : Int32) -> String {
-  let text = win32_error_text(code)
+/// Backwards-compatible alias for `error_text` (the name predates POSIX
+/// support). On Windows the code is a Win32 error code; on POSIX it is errno.
+pub fn win32_error_text(code : Int32) -> String {
+  error_text(code)
+}
+
+///|
+pub fn is_windows() -> Bool {
+  cm_ipc_is_windows_raw() != 0
+}
+
+///|
+fn error_detail(code : Int32) -> String {
+  let text = error_text(code)
+  let kind = if is_windows() { "win32 error" } else { "system error" }
   if text == "" {
-    "win32 error " + code.to_string()
+    kind + " " + code.to_string()
   } else {
-    "win32 error " + code.to_string() + ": " + text
+    kind + " " + code.to_string() + ": " + text
   }
 }
 
 ///|
 fn error_message(op : String, code : Int32) -> String {
-  "ipc " + op + " failed: " + win32_detail(code)
+  "ipc " + op + " failed: " + error_detail(code)
 }
 
 ///|
-/// The current user's security identifier (SID) as `S-1-...`.
-/// Endpoint names and ACLs are derived from this value, never from the
-/// (possibly non-ASCII) login name.
+/// On Windows: the current user's security identifier (SID) as `S-1-...`.
+/// On POSIX: the effective user id as a decimal string.
+/// Endpoint names are derived from this value, never from the (possibly
+/// non-ASCII) login name.
 pub fn user_id() -> String {
   @utf8.decode_lossy(cm_ipc_user_id_raw())
 }
@@ -153,7 +174,7 @@ pub fn process_id() -> Int32 {
 }
 
 ///|
-/// Endpoint names derived from the current user SID and an isolation key.
+/// Endpoint names derived from the current user identity and an isolation key.
 /// `key` defaults to `CONTEXT_MOON_IPC_KEY` (empty/unset means `default`).
 /// The key is sanitized: bytes outside `[A-Za-z0-9_-]` become `_` and the
 /// result is capped at 64 chars. `Names.key` is that effective key.
@@ -164,10 +185,14 @@ pub struct Names {
 }
 
 ///|
-/// Derive the named-pipe and mutex names for this user.
+/// Derive the endpoint and lock names for this user.
 ///
-/// - pipe:  `\\.\pipe\context-moon-<sid>-<key>`
-/// - mutex: `Local\context-moon-<sid>-<key>-singleton`
+/// - Windows: pipe `\\.\pipe\context-moon-<sid>-<key>`, mutex
+///   `Local\context-moon-<sid>-<key>-singleton`
+/// - POSIX: socket `<run>/context-moon-<uid>-<key>.sock`, lock file
+///   `<run>/context-moon-<uid>-<key>.lock`, where `<run>` is
+///   `$CONTEXT_MODE_DATA_DIR/context-moon/run` or
+///   `$HOME/.context-mode/context-moon/run`.
 pub fn names(key? : String) -> Names {
   let raw = match key {
     Some(k) => k

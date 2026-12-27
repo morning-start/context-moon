@@ -8,6 +8,7 @@
 #include <windows.h>
 #else
 #include <dirent.h>
+#include <unistd.h>
 #endif
 
 /* Read one stdin line (without LF/CR). Empty bytes = EOF or empty line. */

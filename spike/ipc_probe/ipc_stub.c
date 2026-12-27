@@ -1,3 +1,4 @@
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define _WIN32_WINNT 0x0601
 #include <windows.h>
@@ -515,3 +516,68 @@ MOONBIT_FFI_EXPORT
 void cm_ipc_sleep_ms(int32_t ms) {
   if (ms > 0) Sleep((DWORD)ms);
 }
+
+#else /* POSIX: the historical M0 spike is Windows-only. */
+
+#include <moonbit.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static moonbit_bytes_t cm_empty_bytes(void) {
+  return moonbit_make_bytes(0, 0);
+}
+
+MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_pipe_name(moonbit_bytes_t key_b) {
+  (void)key_b;
+  return cm_empty_bytes();
+}
+
+MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_mutex_name(moonbit_bytes_t key_b) {
+  (void)key_b;
+  return cm_empty_bytes();
+}
+
+MOONBIT_FFI_EXPORT int32_t cm_ipc_lock_acquire(moonbit_bytes_t name_b) {
+  (void)name_b;
+  return -ENOSYS;
+}
+
+MOONBIT_FFI_EXPORT void cm_ipc_lock_release(void) {}
+
+MOONBIT_FFI_EXPORT int32_t cm_ipc_server_run(moonbit_bytes_t pipe_name_b) {
+  (void)pipe_name_b;
+  return ENOSYS;
+}
+
+MOONBIT_FFI_EXPORT int64_t cm_ipc_connect(moonbit_bytes_t pipe_name_b) {
+  (void)pipe_name_b;
+  return 0;
+}
+
+MOONBIT_FFI_EXPORT int32_t cm_ipc_write_line(int64_t handle,
+                                             moonbit_bytes_t line) {
+  (void)handle;
+  (void)line;
+  return -ENOSYS;
+}
+
+MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_read_line(int64_t handle) {
+  (void)handle;
+  return cm_empty_bytes();
+}
+
+MOONBIT_FFI_EXPORT void cm_ipc_close(int64_t handle) { (void)handle; }
+
+MOONBIT_FFI_EXPORT int32_t cm_ipc_last_error(void) { return ENOSYS; }
+
+MOONBIT_FFI_EXPORT void cm_ipc_sleep_ms(int32_t ms) {
+  if (ms <= 0) return;
+  struct timespec pause;
+  pause.tv_sec = ms / 1000;
+  pause.tv_nsec = (long)(ms % 1000) * 1000000L;
+  nanosleep(&pause, NULL);
+}
+
+#endif

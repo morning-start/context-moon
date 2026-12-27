@@ -1,0 +1,31 @@
+name: Linux test
+
+on:
+  push:
+    branches:
+      - test
+  pull_request:
+    branches:
+      - test
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build Linux test image
+        run: docker build --file tests/linux/Dockerfile --tag context-moon-linux-test .
+
+      - name: Run Linux tests in Docker
+        shell: bash
+        run: |
+          docker run --rm \
+            --volume "$PWD:/src:ro" \
+            context-moon-linux-test \
+            bash -c 'cp -a /src/. /work/ && cd /work && bash tests/linux/run.sh'

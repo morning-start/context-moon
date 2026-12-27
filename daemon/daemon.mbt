@@ -50,7 +50,11 @@ pub fn data_root() -> String {
     _ =>
       match @env.get_env_var("USERPROFILE") {
         Some(u) if u != "" => u + "/.context-mode"
-        _ => ".context-mode"
+        _ =>
+          match @env.get_env_var("HOME") {
+            Some(h) if h != "" => h + "/.context-mode"
+            _ => ".context-mode"
+          }
       }
   }
 }

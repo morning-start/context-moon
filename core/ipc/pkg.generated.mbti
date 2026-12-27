@@ -18,6 +18,10 @@ pub fn disconnect(Conn) -> Unit
 
 pub fn ensure_dir(String) -> Unit raise IpcError
 
+pub fn error_text(Int32) -> String
+
+pub fn is_windows() -> Bool
+
 pub fn listen(String) -> Listener raise IpcError
 
 pub fn lock_acquire(String) -> Int32
