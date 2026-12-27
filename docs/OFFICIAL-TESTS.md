@@ -29,6 +29,7 @@
 | 大输出替换先按 intent 做 BM25 选片段 | 已用 `line_units` 的 BM25 选整行，选择部分预算 `replace_return_bytes=96`，保留 pointer footer；全文仍先完整索引 |
 | 六个 `ctx_*` 工具在真实 DSH/MCP/Pi 路径的调用与 scope/purge | 真实 DSH 沙盒已实际调用 6 个工具并验证 session 隔离、source purge 后 FTS 无残留；新增 `tests/m3-tools.ps1` 覆盖 CLI/MCP 工具桥、scope、resume、stats、doctor、purge |
 | `ctx_execute` / `ctx_batch` 的输入、超时、输出截断与检索 | 新增 `tests/m4-exec.ps1` + `tests/fixtures/verify_m4_exec.mjs`：覆盖 shell/powershell/javascript、超时与进程树、环境清理、`file`、background、大输出索引与 source 检索、`events` journal、`ctx_search` 分页与 timeline、`ctx_index url` 明确报不支持；未复刻官方全部运行时探测与 URL 抓取 |
+| setup 只读探测 | 新增 `tests/m5-setup.ps1`：`--list`/`--dry-run`/`--json`/`--agents`、四宿主配置标记、DSH 多 profile、apply 拒绝写入与只读不变；尚未复刻官方配置合并、apply/rollback、`--print`、upgrade |
 | 未知/未实现 agent id 必须 fail-open | 已改 `hook --agent <unknown>` 直接无输出；gate 校验 |
 | 无关工具/小输出不输出 patch；失败事件不替换 | 现有 gate 与实现已覆盖（Codex/Claude/Pi/DSH） |
 | 官方 Claude 2.1.283 / Codex 0.156.1 的真实 payload 字段形状 | 新增 `tests/m3-upstream-replay.ps1` + 自建 `tests/fixtures/official/**`；覆盖 allow/deny/replace/无 replace、SessionStart hint once、unknown agent、失败行 |
@@ -37,7 +38,7 @@
 
 - 官方 `events` 行还带 `key`/`path`、`edit` 行、`cost`/`decision` 行；本仓库现已补齐 `toolerr` 的 `key`/`path`/`exit_code`、`cmd` 的 canonical key、`edit` 的 path、`index` 行（body 为空）；`cost`/`decision` 行仍未实现。
 - 官方大输出返回 BM25 选中的整块片段（`REPLACE_RETURN_BYTES` 等）；本仓库现已按 intent 从 `line_units` 选整行（选择部分预算 96B），但仍追加现有 pointer footer，与官方“48B chunk + handle line”形状不完全相同。
-- 官方覆盖 11 个宿主、setup/doctor/upgrade、BOM/CRLF/原子写、执行工具沙盒、更多检索边界；本仓库只实现四个宿主入口中的部分能力，`ctx_execute`/`ctx_batch` 已实现基础版（见 M4-FINDINGS），`ctx_upgrade`/setup/upgrade 尚未实现。
+- 官方覆盖 11 个宿主、setup/doctor/upgrade、BOM/CRLF/原子写、执行工具沙盒、更多检索边界；本仓库只实现四个宿主入口中的部分能力，`ctx_execute`/`ctx_batch` 已实现基础版（见 M4-FINDINGS），setup 目前只有只读探测（见 M5-FINDINGS），`ctx_upgrade`/setup apply/upgrade 尚未实现。
 - 官方测试是白盒 TypeScript 测试，无法直接在本仓库运行；需要继续用黑盒 CLI/DSH/MCP fixture 复刻行为。
 
 ## 4. 建议的复刻批次

@@ -4,7 +4,7 @@ This is a [MoonBit](https://docs.moonbitlang.com) project.
 
 ## Project instructions (read first)
 
-本仓库的 M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 的执行工具已实现基础版，M5 尚未完成。
+本仓库的 M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 的执行工具已实现基础版，M5 尚未完成（`setup` 只读探测已落地，apply/upgrade 未实现）。
 动手前先读 [`docs/README.md`](docs/README.md)，并按 [`docs/IMPLEMENTATION.md`](docs/IMPLEMENTATION.md)
 的里程碑推进：
 
