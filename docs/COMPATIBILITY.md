@@ -42,7 +42,7 @@ context-moon 要成为 **Context Mode 的直接替代**，而不是一个只能�
 | `<cmd> help [command]`、`-h/--help` | 帮助；`help <command>` 等价于 `<command> --help` |
 | `<cmd> -v/--version` | 打出版本号（本项目版本；如打包需要，可同时给兼容版本字段，见下） |
 | `<cmd> doctor [兼容 flags]` | 只读诊断；目标是对齐上游 `doctor` 的用途与常用 flags/退出码，具体输出格式不要求逐字相同 |
-| `<cmd> setup [兼容 flags]` | 只读探测（`--list`/`--dry-run`/`--json`/`--agents`）已实现；配置/修复宿主接入、检测并替换旧 context-mode 条目待 M5 后续 |
+| `<cmd> setup [兼容 flags]` | 只读探测（`--list`/`--dry-run`/`--json`/`--agents`）与 Claude Code 的 `--repair`/`--remove` 已实现；其他宿主 apply、检测并替换旧 context-mode 条目待 M5 后续 |
 | `<cmd> upgrade [兼容 flags]` | 升级**本项目的安装**并修复宿主接入；不下载上游 npm 包（M5） |
 
 额外命令（本项目扩展，不属于上游兼容面）：

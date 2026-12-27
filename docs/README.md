@@ -1,7 +1,7 @@
 # context-moon 文档
 
 > **状态（2026-12-26）：M0–M2 已完成，M3 主链路与 DSH 沙盒验证通过，M4 执行工具已实现基础版并通过本地 gate。**
-> `setup` 目前只有只读探测；`setup` apply、`ctx_upgrade`/`upgrade` 与打包发布（M5）、daemon 对其他长操作的通用并发化与 POSIX 执行路径实测仍未完成；
+> `setup` 已实现只读探测与 Claude Code 的 apply/remove；其他宿主 apply、`ctx_upgrade`/`upgrade` 与打包发布（M5）、daemon 对其他长操作的通用并发化与 POSIX 执行路径实测仍未完成；
 > 进度与未完成项以 [IMPLEMENTATION.md](IMPLEMENTATION.md) 和 [M4-FINDINGS.md](M4-FINDINGS.md) 为准。
 
 ## 一句话目标
@@ -30,7 +30,7 @@
 | 13 | [M3-HOOKS.md](M3-HOOKS.md) | M3 第一段：Claude Code/Codex/Pi/DSH 伴生插件 hooks 与事件适配、限制与下一步 |
 | 14 | [OFFICIAL-TESTS.md](OFFICIAL-TESTS.md) | 官方 2.2.25 测试对照：已复刻行为、已修复差异与尚未覆盖项 |
 | 15 | [M4-FINDINGS.md](M4-FINDINGS.md) | M4 执行工具：已实现范围、验收证据、限制与未完成项 |
-| 16 | [M5-FINDINGS.md](M5-FINDINGS.md) | M5 setup 只读探测：路径、证据、限制与下一步 |
+| 16 | [M5-FINDINGS.md](M5-FINDINGS.md) | M5 setup：只读探测与 Claude Code apply/rollback、证据、限制与下一步 |
 
 只想快速找回约定时，先看本页「已定结论」和 [CONTRACTS.md](CONTRACTS.md)。
 

@@ -1,6 +1,6 @@
 # 实施与验收
 
-> 状态（2026-12-27）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 进行中（setup 只读探测已实现，apply/upgrade 未实现）。
+> 状态（2026-12-27）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 进行中（setup 只读探测与 Claude Code apply/remove 已实现，其他宿主 apply/upgrade 未实现）。
 > 本文件是给后续实现会话的工作地图；实现时可以调整顺序，但必须先改文档再改代码。
 
 ## 1. 开工前检查
@@ -151,7 +151,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 
 - [~] 运维/升级兼容：`setup`/`upgrade` CLI 的同名入口与常用 flags/退出码；`ctx_upgrade` 工具；
       安装器检测/替换旧 context-mode 宿主条目，处理与上游二进制的命名冲突，不静默覆盖。
-      — `setup --list`/`--dry-run`/`--json`/`--agents` 与只读宿主探测已实现并通过 `tests/m5-setup.ps1`；apply/remove/repair、`upgrade`、`ctx_upgrade` 尚未实现。见 [M5-FINDINGS.md](M5-FINDINGS.md)。
+      — `setup --list`/`--dry-run`/`--json`/`--agents` 与只读宿主探测已实现并通过 `tests/m5-setup.ps1`；Claude Code 的 `--repair`/`--remove`（含幂等与失败回滚）已实现并通过 `tests/m5-setup-apply.ps1`；其他宿主 apply、旧条目替换、`upgrade`、`ctx_upgrade` 尚未实现。见 [M5-FINDINGS.md](M5-FINDINGS.md)。
 - [ ] 发布物同时提供 `context-moon` 与 `context-mode` 两个入口；`context-mode` 兼容名通过 bare-pipe、
       `server`/`hook` 的上游调用样例验收。
 - [ ] 发布/分发策略：native 制品为主；如提供 npm/launcher/shim，记录其 bin 名字与消费者如何切换到本项目；

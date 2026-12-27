@@ -22,6 +22,12 @@ claude plugin marketplace add <repo-root>
 claude plugin install context-mode@context-mode
 ```
 
+Or from the repository root, with `context-moon` on `PATH`:
+
+```powershell
+context-moon setup --repair --agents claude-code --yes
+```
+
 The binary is not bundled into the host package yet. No npm/Node runtime dependency is added: the
 hooks call the native `context-moon` executable. For an isolated test, set `CLAUDE_CONFIG_DIR` to a
 temporary directory before running the commands; see `tests/m3-claude-sandbox.ps1` and
