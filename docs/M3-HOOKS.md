@@ -8,6 +8,7 @@
 | 路径 | 内容 |
 |---|---|
 | `hosts/claude-code/.claude-plugin/plugin.json` | 插件名 `context-mode`；`mcpServers.context-mode` 调 `context-moon mcp --agent claude-code`；hooks 指向 `hooks/hooks.json` |
+| `.claude-plugin/marketplace.json` | 根目录 Claude marketplace 清单：name `context-mode`，插件 source `./hosts/claude-code`，version `0.1.0` |
 | `hosts/claude-code/hooks/hooks.json` | `SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`PostToolUseFailure` → `context-moon hook --agent claude-code`（timeout 5s），带 matcher |
 | `hosts/codex/.codex-plugin/{plugin.json,hooks.json,mcp.json}` | 插件名 `context-mode`；hooks 的 `SessionStart/UserPromptSubmit/PreToolUse/PostToolUse` → `context-moon hook --agent codex`；MCP 为 `context-moon mcp --agent codex` |
 | `hosts/pi/{package.json,index.js}` | Pi 原生 ESM 扩展：`before_agent_start`/`input`/`tool_call`/`tool_result`/`session_compact`/`session_shutdown` 接 RPC；`registerTool` 注册 `ctx_*` 并走 `tool` CLI 桥 |
@@ -18,6 +19,7 @@
 | `tests/m3-dsh.ps1` + fixtures | mock DSH context harness 实测 bundle 元数据、工具注册、pre/post hooks 与 DB/FTS 副作用 |
 | `tests/m3-dsh-sandbox.ps1` + `tests/fixtures/dsh-sandbox-probe/` | 隔离 `DSH_HOME` + shipped `headless` profile 中真实启动 DSH，安装 bundle 后验证 8 个 `ctx_*` 工具可见、其中 6 个实际调用，以及 pre/post hooks、session 隔离与 purge |
 | `tests/m3-claude-sandbox.ps1` | 隔离 `CLAUDE_CONFIG_DIR` + `--plugin-dir` 真实加载 Claude Code 插件；验证 manifest、5 hooks、1 MCP server、`plugin:context-mode:context-mode` 注册与真实配置不变 |
+| `tests/m5-claude-install-sandbox.ps1` | 隔离 `CLAUDE_CONFIG_DIR` 下验证 marketplace add → plugin install → list/details/mcp → uninstall → marketplace remove；真实配置不变 |
 | `tests/m3-upstream-replay.ps1` + `tests/fixtures/official/` | 官方 Claude 2.1.283 / Codex 0.156.1 字段形状的 host payload replay；覆盖 allow/deny/replace/无 replace、hint once、unknown agent、toolerr 元数据 |
 
 ## 2. 事件与响应映射
@@ -45,6 +47,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-pi.ps1       # M3_P
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-dsh.ps1      # M3_DSH_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-dsh-sandbox.ps1 # M3_DSH_SANDBOX_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-claude-sandbox.ps1 # M3_CLAUDE_SANDBOX_OK（claude 不在 PATH 时 SKIP）
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-claude-install-sandbox.ps1 # M5_CLAUDE_INSTALL_OK（claude 不在 PATH 时 SKIP）
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-upstream-replay.ps1 # M3_UPSTREAM_REPLAY_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-tools.ps1 # M3_TOOLS_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-next.ps1 # M3_NEXT_OK
@@ -62,9 +65,11 @@ moon test  --target native   # 30/30
 
 `tests/m3-claude-sandbox.ps1` 是真实 Claude Code 的隔离加载验证：用临时 `CLAUDE_CONFIG_DIR` 和 `--plugin-dir hosts/claude-code`，从临时项目目录运行 `claude plugin validate --json`、`claude --plugin-dir <plugin> plugin details context-mode` 和 `claude --plugin-dir <plugin> mcp list`；通过项：manifest 校验成功且 5 hooks/1 MCP server/全部 hook 命令指向 `context-moon`；插件以 `context-mode@inline` 加载；MCP server 注册为 `plugin:context-mode:context-mode`；临时配置目录实际生成 `.claude.json`；`plugin-dir` 不写入已安装插件；真实 `~/.claude` 顶层、`settings.json` 与 `~/.claude.json` hash 不变。该 gate 需要 `claude` 在 PATH，缺失时输出 `M3_CLAUDE_SANDBOX_SKIP`（exit 0），不加入无 Claude 环境的 M3 总 gate。
 
+`tests/m5-claude-install-sandbox.ps1` 是真实 Claude Code 的隔离安装/卸载验证：临时 `CLAUDE_CONFIG_DIR` 下 `plugin validate` 根 marketplace → `plugin marketplace add <repo>` → `plugin install context-mode@context-mode -y` → `plugin list --json`/`plugin details`/`mcp list` → `plugin uninstall` → `plugin marketplace remove`。通过项：根 marketplace 校验成功；安装记录为 `context-mode@context-mode`、enabled、版本 0.1.0、MCP command 为 `context-moon`；5 hooks/1 MCP server；卸载后插件列表无 `context-mode@*`，移除后市场列表为空；卸载留下的孤儿缓存仍在临时配置目录内；真实 `~/.claude`、`settings.json`、`~/.claude.json` hash 不变。`claude` 缺失时输出 `M5_CLAUDE_INSTALL_SKIP`（exit 0）。
+
 ## 4. 限制 / 未验证
 
-- Claude Code 已在本机真实 2.1.358 的隔离配置下通过 `--plugin-dir` 加载验证（未执行 marketplace 安装，也未运行完整模型回合）；Codex/Pi 仍主要靠 CLI/fixture 验证，Codex 各版本对 hooks 字段/feature 开关可能不同，需按实际安装版本复核。
+- Claude Code 已在本机真实 2.1.358 的隔离配置下验证 `--plugin-dir` 加载和本地 marketplace 安装/卸载；未在真实用户 profile 安装，也未运行完整模型回合。Codex/Pi 仍主要靠 CLI/fixture 验证，Codex 各版本对 hooks 字段/feature 开关可能不同，需按实际安装版本复核。
 - 插件配置假设 `context-moon` 在 PATH；尚未提供把原生二进制装进插件目录的打包/安装器（`setup` 属 M5）。
 - Claude 非 stdout 的复杂工具结果（对象且无 stdout）只返回 `additionalContext`，不保证替换原结果（避免破坏宿主结果结构）；完整保留非文本块仍需按真实宿主协议补映射。
 - `PostToolUseFailure` 只入库、不替换（安全默认）；`UserPromptSubmit` 不做召回提示（M2 范围）。

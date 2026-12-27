@@ -13,5 +13,16 @@ This directory is a native Claude Code plugin (`context-mode`) backed by the sha
 - `PreToolUse` only denies an unbounded read of a file larger than 16KB; ranged reads pass. If the
   daemon is unavailable the hook fails open.
 
-Install this directory with Claude Code's plugin mechanism once the binary is on PATH. No npm/Node
-runtime dependency is added: the hooks call the native `context-moon` executable.
+## Install
+
+From the repository root, with `context-moon` on `PATH`:
+
+```powershell
+claude plugin marketplace add <repo-root>
+claude plugin install context-mode@context-mode
+```
+
+The binary is not bundled into the host package yet. No npm/Node runtime dependency is added: the
+hooks call the native `context-moon` executable. For an isolated test, set `CLAUDE_CONFIG_DIR` to a
+temporary directory before running the commands; see `tests/m3-claude-sandbox.ps1` and
+`tests/m5-claude-install-sandbox.ps1`.

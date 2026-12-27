@@ -35,3 +35,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-setup.ps1   # M5_SE
 - 尚未实现 `setup` 的 apply/remove/repair、`--print`、`--json` 应用结果、`upgrade` CLI 和 `ctx_upgrade` 工具；也尚未改写任何宿主配置或安装副本。
 - Pi 的安装目录/包清单在不同版本间可能变化，上述路径需要真实 Pi 安装验证；Claude/Codex 的 plugin marketplace 状态文件也需真实安装验证。
 - 下一项：在只读探测稳定后，先实现一个有回滚的 apply/repair 路径（从 DSH 或 Claude 其中一个宿主开始），再扩展 `ctx_upgrade`。
+- 相关前置已落地：根 `.claude-plugin/marketplace.json` 与 `tests/m5-claude-install-sandbox.ps1` 已在隔离 `CLAUDE_CONFIG_DIR` 下验证 Claude Code marketplace add/install/uninstall/remove；下一步可在此路径上实现 `setup` 的 apply/repair 与回滚。
