@@ -1,0 +1,15 @@
+{
+  "name": "context-mode",
+  "description": "Context Mode-compatible shared engine: persistent context, FTS5 search, and execution tools for Claude Code.",
+  "owner": {
+    "name": "context-moon"
+  },
+  "plugins": [
+    {
+      "name": "context-mode",
+      "description": "Context window saver backed by the shared context-moon native engine.",
+      "source": "./hosts/claude-code",
+      "version": "0.1.0"
+    }
+  ]
+}
