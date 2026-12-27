@@ -117,7 +117,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
       保持 Provider ID/MCP server 键/工具名 `context-mode`/`ctx_*` 不变；覆盖 pre/post、session、压缩提示；
       与 forge 的压缩/注入共存有测试或明确约束。
 - [~] **Claude Code**：原生插件包 + hooks + MCP stdio 薄桥；录制真实 payload 做 fixture；端到端至少一条大输出与大文件路径。
-      — 部分完成：`hosts/claude-code/`（plugin/hooks/MCP 配置）+ CLI 事件适配 + 形状 fixture；已在真实 Claude Code 2.1.358 的隔离 `CLAUDE_CONFIG_DIR` 下用 `--plugin-dir` 加载并验证 manifest/details/MCP 注册（`tests/m3-claude-sandbox.ps1`），并通过根 `.claude-plugin/marketplace.json` 验证 marketplace 安装/卸载/移除（`tests/m5-claude-install-sandbox.ps1`）；未在真实用户 profile 安装、未跑完整模型回合，端到端待补。见 [M3-HOOKS.md](M3-HOOKS.md)。
+      — 部分完成：`hosts/claude-code/`（plugin/hooks/MCP 配置）+ CLI 事件适配 + 形状 fixture；已在真实 Claude Code 2.1.358 的隔离 `CLAUDE_CONFIG_DIR` 下用 `--plugin-dir` 加载并验证 manifest/details/MCP 注册与 `Connected`（`tests/m3-claude-sandbox.ps1`），并通过根 `.claude-plugin/marketplace.json` 验证 marketplace 安装/卸载/移除及 MCP 连接（`tests/m5-claude-install-sandbox.ps1`）；未在真实用户 profile 安装、未跑完整模型回合，端到端待补。见 [M3-HOOKS.md](M3-HOOKS.md)。
 - [~] **Codex**：原生插件/hooks/MCP；核实 hooks feature 开关与事件字段；fixture + 端到端。
       — 部分完成：`hosts/codex/`（plugin/hooks/MCP 配置）+ CLI 输出适配（`additionalContext`/顶层 `permissionDecision`/`modifiedResult`）+ fixture；未在真实 Codex 安装运行，feature 开关/字段仍需按安装版本核实。
 - [~] **Pi**：扩展事件接 pre/post/session；直接注册 `ctx_*`（或明确选择 MCP 备选）；fixture + 端到端。

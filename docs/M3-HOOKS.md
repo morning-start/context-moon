@@ -18,8 +18,8 @@
 | `tests/m3-pi.ps1` + fixtures | mock Pi harness 实测扩展事件、工具注册/调用与 DB/FTS 副作用 |
 | `tests/m3-dsh.ps1` + fixtures | mock DSH context harness 实测 bundle 元数据、工具注册、pre/post hooks 与 DB/FTS 副作用 |
 | `tests/m3-dsh-sandbox.ps1` + `tests/fixtures/dsh-sandbox-probe/` | 隔离 `DSH_HOME` + shipped `headless` profile 中真实启动 DSH，安装 bundle 后验证 8 个 `ctx_*` 工具可见、其中 6 个实际调用，以及 pre/post hooks、session 隔离与 purge |
-| `tests/m3-claude-sandbox.ps1` | 隔离 `CLAUDE_CONFIG_DIR` + `--plugin-dir` 真实加载 Claude Code 插件；验证 manifest、5 hooks、1 MCP server、`plugin:context-mode:context-mode` 注册与真实配置不变 |
-| `tests/m5-claude-install-sandbox.ps1` | 隔离 `CLAUDE_CONFIG_DIR` 下验证 marketplace add → plugin install → list/details/mcp → uninstall → marketplace remove；真实配置不变 |
+| `tests/m3-claude-sandbox.ps1` | 隔离 `CLAUDE_CONFIG_DIR` + `--plugin-dir` 真实加载 Claude Code 插件；验证 manifest、5 hooks、1 MCP server、`plugin:context-mode:context-mode` 注册/连接与真实配置不变 |
+| `tests/m5-claude-install-sandbox.ps1` | 隔离 `CLAUDE_CONFIG_DIR` 下验证 marketplace add → plugin install → list/details/mcp → uninstall → marketplace remove；MCP Connected，真实配置不变 |
 | `tests/m3-upstream-replay.ps1` + `tests/fixtures/official/` | 官方 Claude 2.1.283 / Codex 0.156.1 字段形状的 host payload replay；覆盖 allow/deny/replace/无 replace、hint once、unknown agent、toolerr 元数据 |
 
 ## 2. 事件与响应映射
@@ -63,9 +63,9 @@ moon test  --target native   # 30/30
 
 `tests/m3-dsh-sandbox.ps1` 是真实 DSH sandbox 验证：用隔离 `_build/dsh-sandbox-home` 和 shipped `headless` profile，不修改用户 profile；`dsh plugin add` 安装 `hosts/dsh` 与一个探针 bundle 后真实启动。通过项：composed `context-moon` row；`agent/pre-step` 时 DSH 能看到全部 8 个 `ctx_*` 工具；真实 DSH `read` 大文件被 pre hook 拒绝；真实 DSH ranged read 的 39,924B 输出被 post hook 替换；随后实际调用 `ctx_index`、`ctx_search`、`ctx_resume`、`ctx_stats`、`ctx_doctor`、`ctx_purge`：索引/检索、scope 会话隔离、doctor、source purge 后 FTS 无残留均通过。`ctx_execute`/`ctx_batch` 在沙盒内仅验证可见，实际调用由 `tests/m4-exec.ps1` 覆盖。headless 因沙箱无模型凭据在模型请求处 `MISSING_CREDENTIAL` 结束，不影响已完成的插件激活/工具/hook 验证。
 
-`tests/m3-claude-sandbox.ps1` 是真实 Claude Code 的隔离加载验证：用临时 `CLAUDE_CONFIG_DIR` 和 `--plugin-dir hosts/claude-code`，从临时项目目录运行 `claude plugin validate --json`、`claude --plugin-dir <plugin> plugin details context-mode` 和 `claude --plugin-dir <plugin> mcp list`；通过项：manifest 校验成功且 5 hooks/1 MCP server/全部 hook 命令指向 `context-moon`；插件以 `context-mode@inline` 加载；MCP server 注册为 `plugin:context-mode:context-mode`；临时配置目录实际生成 `.claude.json`；`plugin-dir` 不写入已安装插件；真实 `~/.claude` 顶层、`settings.json` 与 `~/.claude.json` hash 不变。该 gate 需要 `claude` 在 PATH，缺失时输出 `M3_CLAUDE_SANDBOX_SKIP`（exit 0），不加入无 Claude 环境的 M3 总 gate。
+`tests/m3-claude-sandbox.ps1` 是真实 Claude Code 的隔离加载验证：用临时 `CLAUDE_CONFIG_DIR` 和 `--plugin-dir hosts/claude-code`，从临时项目目录运行 `claude plugin validate --json`、`claude --plugin-dir <plugin> plugin details context-mode` 和 `claude --plugin-dir <plugin> mcp list`；通过项：manifest 校验成功且 5 hooks/1 MCP server/全部 hook 命令指向 `context-moon`；插件以 `context-mode@inline` 加载；MCP server 注册为 `plugin:context-mode:context-mode`；临时 `.claude.json` 中把临时项目标记为 trust，并把构建的 `context-moon` 放到临时 PATH 后 `mcp list` 显示 `Connected`；临时配置目录实际生成 `.claude.json`；`plugin-dir` 不写入已安装插件；真实 `~/.claude` 顶层、`settings.json` 与 `~/.claude.json` hash 不变。该 gate 需要 `claude` 在 PATH，缺失时输出 `M3_CLAUDE_SANDBOX_SKIP`（exit 0），不加入无 Claude 环境的 M3 总 gate。
 
-`tests/m5-claude-install-sandbox.ps1` 是真实 Claude Code 的隔离安装/卸载验证：临时 `CLAUDE_CONFIG_DIR` 下 `plugin validate` 根 marketplace → `plugin marketplace add <repo>` → `plugin install context-mode@context-mode -y` → `plugin list --json`/`plugin details`/`mcp list` → `plugin uninstall` → `plugin marketplace remove`。通过项：根 marketplace 校验成功；安装记录为 `context-mode@context-mode`、enabled、版本 0.1.0、MCP command 为 `context-moon`；5 hooks/1 MCP server；卸载后插件列表无 `context-mode@*`，移除后市场列表为空；卸载留下的孤儿缓存仍在临时配置目录内；真实 `~/.claude`、`settings.json`、`~/.claude.json` hash 不变。`claude` 缺失时输出 `M5_CLAUDE_INSTALL_SKIP`（exit 0）。
+`tests/m5-claude-install-sandbox.ps1` 是真实 Claude Code 的隔离安装/卸载验证：临时 `CLAUDE_CONFIG_DIR` 下 `plugin validate` 根 marketplace → `plugin marketplace add <repo>` → `plugin install context-mode@context-mode -y` → `plugin list --json`/`plugin details`/`mcp list` → `plugin uninstall` → `plugin marketplace remove`。通过项：根 marketplace 校验成功；安装记录为 `context-mode@context-mode`、enabled、版本 0.1.0、MCP command 为 `context-moon`；5 hooks/1 MCP server；临时项目 trust 且 `context-moon` 在临时 PATH 时 `mcp list` 为 `Connected`；卸载后插件列表无 `context-mode@*`，移除后市场列表为空；卸载留下的孤儿缓存仍在临时配置目录内；真实 `~/.claude`、`settings.json`、`~/.claude.json` hash 不变。`claude` 缺失时输出 `M5_CLAUDE_INSTALL_SKIP`（exit 0）。
 
 ## 4. 限制 / 未验证
 
