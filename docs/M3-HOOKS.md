@@ -17,6 +17,7 @@
 | `tests/m3-pi.ps1` + fixtures | mock Pi harness 实测扩展事件、工具注册/调用与 DB/FTS 副作用 |
 | `tests/m3-dsh.ps1` + fixtures | mock DSH context harness 实测 bundle 元数据、工具注册、pre/post hooks 与 DB/FTS 副作用 |
 | `tests/m3-dsh-sandbox.ps1` + `tests/fixtures/dsh-sandbox-probe/` | 隔离 `DSH_HOME` + shipped `headless` profile 中真实启动 DSH，安装 bundle 后验证 8 个 `ctx_*` 工具可见、其中 6 个实际调用，以及 pre/post hooks、session 隔离与 purge |
+| `tests/m3-claude-sandbox.ps1` | 隔离 `CLAUDE_CONFIG_DIR` + `--plugin-dir` 真实加载 Claude Code 插件；验证 manifest、5 hooks、1 MCP server、`plugin:context-mode:context-mode` 注册与真实配置不变 |
 | `tests/m3-upstream-replay.ps1` + `tests/fixtures/official/` | 官方 Claude 2.1.283 / Codex 0.156.1 字段形状的 host payload replay；覆盖 allow/deny/replace/无 replace、hint once、unknown agent、toolerr 元数据 |
 
 ## 2. 事件与响应映射
@@ -43,6 +44,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-hooks.ps1   # M3_HO
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-pi.ps1       # M3_PI_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-dsh.ps1      # M3_DSH_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-dsh-sandbox.ps1 # M3_DSH_SANDBOX_OK
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-claude-sandbox.ps1 # M3_CLAUDE_SANDBOX_OK（claude 不在 PATH 时 SKIP）
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-upstream-replay.ps1 # M3_UPSTREAM_REPLAY_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-tools.ps1 # M3_TOOLS_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m3-next.ps1 # M3_NEXT_OK
@@ -58,9 +60,11 @@ moon test  --target native   # 30/30
 
 `tests/m3-dsh-sandbox.ps1` 是真实 DSH sandbox 验证：用隔离 `_build/dsh-sandbox-home` 和 shipped `headless` profile，不修改用户 profile；`dsh plugin add` 安装 `hosts/dsh` 与一个探针 bundle 后真实启动。通过项：composed `context-moon` row；`agent/pre-step` 时 DSH 能看到全部 8 个 `ctx_*` 工具；真实 DSH `read` 大文件被 pre hook 拒绝；真实 DSH ranged read 的 39,924B 输出被 post hook 替换；随后实际调用 `ctx_index`、`ctx_search`、`ctx_resume`、`ctx_stats`、`ctx_doctor`、`ctx_purge`：索引/检索、scope 会话隔离、doctor、source purge 后 FTS 无残留均通过。`ctx_execute`/`ctx_batch` 在沙盒内仅验证可见，实际调用由 `tests/m4-exec.ps1` 覆盖。headless 因沙箱无模型凭据在模型请求处 `MISSING_CREDENTIAL` 结束，不影响已完成的插件激活/工具/hook 验证。
 
+`tests/m3-claude-sandbox.ps1` 是真实 Claude Code 的隔离加载验证：用临时 `CLAUDE_CONFIG_DIR` 和 `--plugin-dir hosts/claude-code`，从临时项目目录运行 `claude plugin validate --json`、`claude --plugin-dir <plugin> plugin details context-mode` 和 `claude --plugin-dir <plugin> mcp list`；通过项：manifest 校验成功且 5 hooks/1 MCP server/全部 hook 命令指向 `context-moon`；插件以 `context-mode@inline` 加载；MCP server 注册为 `plugin:context-mode:context-mode`；临时配置目录实际生成 `.claude.json`；`plugin-dir` 不写入已安装插件；真实 `~/.claude` 顶层、`settings.json` 与 `~/.claude.json` hash 不变。该 gate 需要 `claude` 在 PATH，缺失时输出 `M3_CLAUDE_SANDBOX_SKIP`（exit 0），不加入无 Claude 环境的 M3 总 gate。
+
 ## 4. 限制 / 未验证
 
-- 没有在真实 Claude Code / Codex 安装并加载本插件；只在 CLI 级别用与上游形状对齐的 fixtures 验证。Codex 各版本对 hooks 字段/feature 开关可能不同，需按实际安装版本复核。
+- Claude Code 已在本机真实 2.1.358 的隔离配置下通过 `--plugin-dir` 加载验证（未执行 marketplace 安装，也未运行完整模型回合）；Codex/Pi 仍主要靠 CLI/fixture 验证，Codex 各版本对 hooks 字段/feature 开关可能不同，需按实际安装版本复核。
 - 插件配置假设 `context-moon` 在 PATH；尚未提供把原生二进制装进插件目录的打包/安装器（`setup` 属 M5）。
 - Claude 非 stdout 的复杂工具结果（对象且无 stdout）只返回 `additionalContext`，不保证替换原结果（避免破坏宿主结果结构）；完整保留非文本块仍需按真实宿主协议补映射。
 - `PostToolUseFailure` 只入库、不替换（安全默认）；`UserPromptSubmit` 不做召回提示（M2 范围）。
@@ -72,4 +76,4 @@ moon test  --target native   # 30/30
 
 ## 5. 下一步
 
-真实 Claude Code / Codex / Pi / DSH 安装加载测试与真实 payload 录制（尤其 Codex feature 开关、Pi/DSH 扩展 API）；DSH 伴生插件由用户用 **Plugins → Add plugin** 安装后可做 live 验证；`dsh-context-enhance` 是另一条独立路线；`setup`/打包（M5）把原生二进制放到宿主可发现的路径。
+真实 Claude Code marketplace 安装与完整模型回合、Codex/Pi 真实安装加载与真实 payload 录制（尤其 Codex feature 开关、Pi/DSH 扩展 API）；DSH 伴生插件由用户用 **Plugins → Add plugin** 安装后可做 live 验证；`dsh-context-enhance` 是另一条独立路线；`setup`/打包（M5）把原生二进制放到宿主可发现的路径。
