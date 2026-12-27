@@ -7,7 +7,6 @@ $failures = New-Object System.Collections.Generic.List[string]
 Write-Output '=== M3 acceptance gates ==='
 $gates = @(
   @{ Name = 'm3-hooks'; Script = 'm3-hooks.ps1'; Token = 'M3_HOOKS_OK' },
-  @{ Name = 'm3-pi'; Script = 'm3-pi.ps1'; Token = 'M3_PI_OK' },
   @{ Name = 'm3-dsh'; Script = 'm3-dsh.ps1'; Token = 'M3_DSH_OK' },
   @{ Name = 'm3-dsh-sandbox'; Script = 'm3-dsh-sandbox.ps1'; Token = 'M3_DSH_SANDBOX_OK' },
   @{ Name = 'm3-upstream-replay'; Script = 'm3-upstream-replay.ps1'; Token = 'M3_UPSTREAM_REPLAY_OK' },

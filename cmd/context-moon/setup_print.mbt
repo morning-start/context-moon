@@ -34,7 +34,6 @@ fn setup_print_manual(
       }
       steps.push(["dsh", "plugin", "--profile", name, "add", cwd + "/hosts/dsh"])
     }
-    "pi" => steps.push(["pi", "install", cwd + "/hosts/pi"])
     _ => {
       if as_json {
         println(

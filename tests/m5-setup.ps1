@@ -25,7 +25,7 @@ $homeDir = Join-Path $root ('_build\m5-setup-home-' + $PID)
 $emptyDir = Join-Path $root ('_build\m5-setup-empty-' + $PID)
 if (Test-Path $homeDir) { Remove-Item -Recurse -Force $homeDir }
 if (Test-Path $emptyDir) { Remove-Item -Recurse -Force $emptyDir }
-foreach ($d in @('.claude', '.codex', '.pi\agent', '.dsh\profiles\desktop', '.dsh\profiles\acp')) {
+foreach ($d in @('.claude', '.codex', '.dsh\profiles\desktop', '.dsh\profiles\acp')) {
   New-Item -ItemType Directory -Force -Path (Join-Path $homeDir $d) | Out-Null
 }
 New-Item -ItemType Directory -Force -Path $emptyDir | Out-Null
@@ -38,7 +38,6 @@ command = "context-moon"
 args = ["mcp", "--agent", "codex"]
 '@
 Set-Content -Path (Join-Path $homeDir '.codex\config.toml') -Encoding UTF8 -Value $codexConfig
-Set-Content -Path (Join-Path $homeDir '.pi\agent\settings.json') -Encoding UTF8 -Value '{"packages":["context-mode"]}'
 Set-Content -Path (Join-Path $homeDir '.dsh\profiles\desktop\package.json') -Encoding UTF8 -Value '{"dependencies":{"@context-moon/dsh-plugin":"link:E:/context-moon/hosts/dsh"}}'
 Set-Content -Path (Join-Path $homeDir '.dsh\profiles\acp\package.json') -Encoding UTF8 -Value '{"dependencies":{"context-mode":"1.0.0"}}'
 
@@ -49,11 +48,11 @@ $before = Snapshot $homeDir
 
 Write-Output '=== setup --list ==='
 $r = RunCapture @('setup', '--list')
-Check ($r.code -eq 0 -and $r.text -match 'claude-code' -and $r.text -match 'codex' -and $r.text -match 'pi' -and $r.text -match 'dsh') 'setup --list lists the four first-class hosts'
+Check ($r.code -eq 0 -and $r.text -match 'claude-code' -and $r.text -match 'codex' -and $r.text -match 'dsh' -and $r.text -notmatch 'pi') 'setup --list lists the three first-class hosts'
 $r = RunCapture @('setup', '--list', '--json')
 $listJson = $null
 try { $listJson = $r.text | ConvertFrom-Json } catch { Fail ('setup --list --json is invalid JSON: ' + $r.text) }
-Check ($r.code -eq 0 -and @($listJson.agents).Count -eq 4 -and @($listJson.agents | Where-Object { $_.id -eq 'claude-code' -and $_.hooks -eq 'package' -and $_.installMode -eq 'marketplace' }).Count -eq 1) 'setup --list --json has the compatibility shape'
+Check ($r.code -eq 0 -and @($listJson.agents).Count -eq 3 -and @($listJson.agents | Where-Object { $_.id -eq 'claude-code' -and $_.hooks -eq 'package' -and $_.installMode -eq 'marketplace' }).Count -eq 1) 'setup --list --json has the compatibility shape'
 Check ($r.text -notmatch 'context-mode entries') 'setup --list does not apply changes'
 
 Write-Output '=== setup --dry-run detection ==='
@@ -65,7 +64,6 @@ foreach ($a in $dry.agents) { $byId[$a.id] = $a }
 Check ($r.code -eq 0 -and $dry.command -eq 'setup' -and $dry.dryRun -eq $true -and $dry.readOnly -eq $true -and @($dry.changes).Count -eq 0) 'dry-run JSON is explicitly read-only'
 Check ($byId['claude-code'].legacy -eq $true -and $byId['claude-code'].configs[0].path -match 'settings\.json') 'claude-code legacy config is detected'
 Check ($byId['codex'].current -eq $true -and $byId['codex'].legacy -eq $false) 'codex current context-moon config is detected'
-Check ($byId['pi'].legacy -eq $true) 'pi legacy config is detected'
 Check (@($byId['dsh'].configs).Count -eq 2 -and $byId['dsh'].current -eq $true -and $byId['dsh'].legacy -eq $true) 'dsh scans multiple profiles and aggregates current/legacy'
 $r = RunCapture @('setup', '--dry-run', '--json', '--agents', 'codex')
 $filtered = $r.text | ConvertFrom-Json

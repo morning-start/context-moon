@@ -42,7 +42,7 @@ context-moon 要成为 **Context Mode 的直接替代**，而不是一个只能�
 | `<cmd> help [command]`、`-h/--help` | 帮助；`help <command>` 等价于 `<command> --help` |
 | `<cmd> -v/--version` | 打出版本号（本项目版本；如打包需要，可同时给兼容版本字段，见下） |
 | `<cmd> doctor [兼容 flags]` | 只读诊断；目标是对齐上游 `doctor` 的用途与常用 flags/退出码，具体输出格式不要求逐字相同 |
-| `<cmd> setup [兼容 flags]` | 只读探测（`--list`/`--dry-run`/`--json`/`--agents`）、`--print` 与 Claude Code、Codex、DSH 的 `--repair`/`--remove` 已实现；旧条目不自动替换，发现旧 hook/MCP 或冲突 marketplace 时要求先执行 `migrate`；Pi apply 待 M5 后续，DSH 需显式 `--profile` |
+| `<cmd> setup [兼容 flags]` | 只读探测（`--list`/`--dry-run`/`--json`/`--agents`）、`--print` 与 Claude Code、Codex、DSH 的 `--repair`/`--remove` 已实现；旧条目不自动替换，发现旧 hook/MCP 或冲突 marketplace 时要求先执行 `migrate`；DSH 需显式 `--profile`；Pi 支持已移除 |
 | `<cmd> upgrade [兼容 flags]` | 从**当前本地源**刷新本项目在 Claude Code/Codex/DSH 的宿主安装；不下载上游 npm 包，也不替换旧 context-mode 条目；接受 `--tag` 但不下载 |
 
 额外命令（本项目扩展，不属于上游兼容面）：
@@ -58,7 +58,7 @@ hook 路径的内部失败按 fail-open 返回，成功/放行不应产生非零
 ### agent/platform 标识
 
 - 上游 `--agent` / `<platform>` 是宿主适配器标识；本项目的一等宿主是
-  `claude-code`、`codex`、`pi`、`dsh`。其中前三个沿用上游标识，`dsh` 是本项目新增。
+  `claude-code`、`codex`、`dsh`。其中前两个沿用上游标识，`dsh` 是本项目新增；Pi 支持已移除。
 - `server/mcp` 收到未知 `--agent` 时不应粗暴拒绝（外部项目可能用上游 agent 名启动通用 MCP server）；
   该参数主要用于默认宿主上下文，不决定工具是否可用。
 - `hook` 收到非一等宿主的 agent/platform：没有可靠映射时按 fail-open 放行并记录，不假装实现了该宿主的 hook。
@@ -95,7 +95,7 @@ hook 路径的内部失败按 fail-open 返回，成功/放行不应产生非零
 - 宿主接入配置由各自的安装/`setup` 管理。旧 context-mode 条目的替换是**用户显式执行**的
   `migrate` 命令，不在安装或 `setup` 中静默进行；当前支持 Claude Code 与 Codex（各自的旧
   marketplace/plugin、旧 hook 和已知旧 MCP 条目）。DSH 可迁移旧 `context-mode` package；旧
-  `dsh-context-enhance` provider 与 Pi 旧 package 迁移尚未实现，
+`dsh-context-enhance` provider 迁移尚未实现，
   DSH 发现旧 provider 依赖时会拒绝安装。过程中保留用户自己的条目，不能改坏宿主其他配置。
 
 **不受本项目控制的替代边界：**
@@ -115,7 +115,7 @@ hook 路径的内部失败按 fail-open 返回，成功/放行不应产生非零
 | 数据兼容 | 共享 `.context-mode`、`context.db` schema、`CONTEXT_MODE_DATA_DIR`、上游数据双向读写 | M1 起持续 |
 | 核心工具兼容 | `ctx_index/search/resume`，再补齐统计/诊断/清理 | M1–M2 |
 | 执行工具兼容 | `ctx_execute`、`ctx_batch` | M4（基础实现，见 M4-FINDINGS） |
-| 宿主身份兼容 | 插件名/服务键/skills 名沿用上游；四个宿主接入 | M3 |
+| 宿主身份兼容 | 插件名/服务键/skills 名沿用上游；三个宿主接入 | M3 |
 | 运维与发行兼容 | `doctor`、`setup`、`upgrade`、`ctx_upgrade`、别名分发/冲突处理 | M2（doctor）/ M5（其余） |
 | 完整验收 | 双名调用、上游 fixtures、外部调用样例、共享数据回归 | M5 |
 
@@ -128,6 +128,6 @@ hook 路径的内部失败按 fail-open 返回，成功/放行不应产生非零
 2. MCP 握手后 `tools/list` 必须包含全部目标工具名；工具输入契约按上游 fixtures 比对关键字段。
 3. 直接启动上游 `context-mode` 风格的参数（含 `--agent`、旧 `hook <platform> <event>`）不会因参数形状失败。
 4. 上游生成的样本 `context.db` 可打开、检索、写入，并且上游 reader 能读我们的写入。
-5. 宿主插件身份：Claude/Codex/Pi/DSH 的插件名、MCP server 键、工具前缀与上游同类安装对照记录。
+5. 宿主插件身份：Claude/Codex/DSH 的插件名、MCP server 键、工具前缀与上游同类安装对照记录。
 6. `CONTEXT_MODE_DATA_DIR` 生效；默认目录行为一致。
 7. 不支持的 agent/platform 的 hook 走 fail-open，并有日志；不伪造成功。

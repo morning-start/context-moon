@@ -1,6 +1,6 @@
 # 实施与验收
 
-> 状态（2026-12-27）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 进行中（setup/migrate/upgrade、ctx_upgrade、setup --print 与 Claude Code/Codex/DSH 宿主安装已实现；Pi apply/迁移、DSH provider 迁移与打包发布未实现）。
+> 状态（2026-12-27）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 进行中（setup/migrate/upgrade、ctx_upgrade、setup --print 与 Claude Code/Codex/DSH 宿主安装已实现；Pi 支持已移除；DSH provider 迁移与打包发布未实现）。
 > 本文件是给后续实现会话的工作地图；实现时可以调整顺序，但必须先改文档再改代码。
 
 ## 1. 开工前检查
@@ -29,7 +29,6 @@ daemon/             生命周期、IPC 服务、路由、句柄池
 cli/                hook / mcp 桥 / doctor / version
 hosts/claude-code/  原生配置与最小入口
 hosts/codex/        原生配置与最小入口
-hosts/pi/           Pi 扩展入口（宿主 JS/TS，薄）
 hosts/dsh/          DSH 伴生插件（bundle，独立于 enhance）
 ```
 
@@ -120,13 +119,11 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
       — 部分完成：`hosts/claude-code/`（plugin/hooks/MCP 配置）+ CLI 事件适配 + 形状 fixture；已在真实 Claude Code 2.1.358 的隔离 `CLAUDE_CONFIG_DIR` 下用 `--plugin-dir` 加载并验证 manifest/details/MCP 注册与 `Connected`（`tests/m3-claude-sandbox.ps1`），并通过根 `.claude-plugin/marketplace.json` 验证 marketplace 安装/卸载/移除及 MCP 连接（`tests/m5-claude-install-sandbox.ps1`）；未在真实用户 profile 安装、未跑完整模型回合，端到端待补。见 [M3-HOOKS.md](M3-HOOKS.md)。
 - [~] **Codex**：原生插件/hooks/MCP；核实 hooks feature 开关与事件字段；fixture + 端到端。
       — 部分完成：`hosts/codex/`（plugin/hooks/MCP 配置）+ CLI 输出适配（`additionalContext`/顶层 `permissionDecision`/`modifiedResult`）+ fixture；未在真实 Codex 安装运行，feature 开关/字段仍需按安装版本核实。
-- [~] **Pi**：扩展事件接 pre/post/session；直接注册 `ctx_*`（或明确选择 MCP 备选）；fixture + 端到端。
-      — 部分完成：`hosts/pi/` ESM 扩展 + `hook`/`tool`/`tools` CLI 桥；`tests/m3-pi.ps1` 的 mock Pi harness 通过；未在真实 Pi 加载。见 [M3-HOOKS.md](M3-HOOKS.md)。
 - [ ] 所有入口的身份、超时、失败放行统一走 CONTRACTS；不在入口里写阈值/业务规则。
 - [ ] 宿主插件身份对照：插件名、MCP 服务键、工具前缀、skills 名与上游同类安装对比并记录；
       工具前缀按真实安装验证。
 
-验收：至少一个真实宿主完整端到端；所有四个宿主的入口形状与失败行为有记录；
+验收：至少一个真实宿主完整端到端；三个宿主的入口形状与失败行为有记录；
 共享 daemon 不因会话数增加而复制引擎。
 
 ### M4 — 执行工具与完整化
@@ -151,7 +148,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 
 - [~] 运维/升级兼容：`setup`/`upgrade` CLI 的同名入口与常用 flags/退出码；`ctx_upgrade` 工具；
       安装器检测/替换旧 context-mode 宿主条目，处理与上游二进制的命名冲突，不静默覆盖。
-      — `setup --list`/`--dry-run`/`--json`/`--agents`、`--print` 与只读宿主探测已实现并通过 `tests/m5-setup.ps1`/`tests/m5-upgrade.ps1`；Claude Code 的 `--repair`/`--remove`（含幂等与失败回滚）已实现并通过 `tests/m5-setup-apply.ps1`；Claude Code 旧条目替换改为仅由显式 `migrate --agents claude-code [--yes]` 执行，并通过 `tests/m5-migrate.ps1`；Codex 的 `--repair`/`--remove` 与旧条目迁移已实现并通过 `tests/m5-codex-setup.ps1`（统一包 `hosts/claude-code/.codex-plugin`）；DSH 的 `--repair`/`--remove`（必须 `--profile`）与旧 `context-mode` package 迁移已实现并通过 `tests/m5-dsh-setup.ps1`；`setup` 发现旧条目会拒绝并提示先迁移。`upgrade` 从本地源刷新 Claude/Codex/DSH 安装，`ctx_upgrade` 兼容工具也已实现并通过 `tests/m5-upgrade.ps1`。Pi 的 apply/旧条目迁移、DSH 外部 provider 迁移与打包发布尚未实现。见 [M5-FINDINGS.md](M5-FINDINGS.md)。
+      — `setup --list`/`--dry-run`/`--json`/`--agents`、`--print` 与只读宿主探测已实现并通过 `tests/m5-setup.ps1`/`tests/m5-upgrade.ps1`；Claude Code 的 `--repair`/`--remove`（含幂等与失败回滚）已实现并通过 `tests/m5-setup-apply.ps1`；Claude Code 旧条目替换改为仅由显式 `migrate --agents claude-code [--yes]` 执行，并通过 `tests/m5-migrate.ps1`；Codex 的 `--repair`/`--remove` 与旧条目迁移已实现并通过 `tests/m5-codex-setup.ps1`（统一包 `hosts/claude-code/.codex-plugin`）；DSH 的 `--repair`/`--remove`（必须 `--profile`）与旧 `context-mode` package 迁移已实现并通过 `tests/m5-dsh-setup.ps1`；`setup` 发现旧条目会拒绝并提示先迁移。`upgrade` 从本地源刷新 Claude/Codex/DSH 安装，`ctx_upgrade` 兼容工具也已实现并通过 `tests/m5-upgrade.ps1`。Pi 支持已移除；DSH 外部 provider 迁移与打包发布尚未实现。见 [M5-FINDINGS.md](M5-FINDINGS.md)。
 - [ ] 发布物同时提供 `context-moon` 与 `context-mode` 两个入口；`context-mode` 兼容名通过 bare-pipe、
       `server`/`hook` 的上游调用样例验收。
 - [ ] 发布/分发策略：native 制品为主；如提供 npm/launcher/shim，记录其 bin 名字与消费者如何切换到本项目；
@@ -170,7 +167,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 | 集成 | temp 数据根启动 daemon；hook payload fixtures；工具 RPC/MCP；自动启动/重启 |
 | 并发 | 多会话并行 post-hook + 检索 + purge；WAL/busy；无忙等、无锁死；与上游 owner 共存 |
 | 故障 | daemon 不在、超时、DB busy/corrupt、只读/权限错误：hook 放行、工具报错、不丢原文 |
-| 宿主契约 | Claude/Codex/Pi/DSH 录制 payload 的响应形状、超时单位、身份字段、工具前缀 |
+| 宿主契约 | Claude/Codex/DSH 录制 payload 的响应形状、超时单位、身份字段、工具前缀 |
 | 安全 | 数据/端点权限；日志不含秘密/全文；不监听外网；子进程环境清理；进程树终止 |
 
 测试原则：
@@ -216,7 +213,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 9. **发行与 npm 名称**：决定 native 发行物 + PATH 别名是否足够，还是额外提供 npm launcher/shim；
    确认安装器如何处理现有 `context-mode` 命令冲突；外部项目写死的 `npx context-mode` 不在控制范围。
 10. **上游其余宿主**：CLI 对未知/不支持的 `--agent`/platform 按 fail-open/兼容规则处理；
-    是否扩展 Gemini/Qwen/Copilot 等适配器由后续需求决定，不阻塞四个一等宿主。
+是否扩展 Gemini/Qwen/Copilot 等适配器由后续需求决定，不阻塞三个一等宿主。
 
 ## 7. 跨仓库边界提醒
 

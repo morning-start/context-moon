@@ -41,7 +41,7 @@ $r = RunExe @('setup', '--print', 'dsh', '--profile', 'm5print', '--json')
 $obj = LastJson $r.text 'setup print dsh json'
 Check ($r.code -eq 0 -and ($obj.print.steps[0].argv -join ' ') -match 'm5print' -and ($obj.print.steps[0].argv -join ' ') -match 'hosts/dsh') 'setup --print dsh fills the profile and plugin path'
 $r = RunExe @('setup', '--print', 'pi')
-Check ($r.code -eq 0 -and $r.text -match 'pi install' -and $r.text -match 'hosts/pi') 'setup --print pi prints the local path'
+Check ($r.code -eq 2 -and $r.text -match 'unknown agent: pi') 'setup --print rejects the removed Pi host'
 $r = RunExe @('setup', '--print', 'codex', '--agents', 'codex')
 Check ($r.code -eq 2) 'setup --print rejects --agents'
 Check (-not (Test-Path -LiteralPath (Join-Path $env:CLAUDE_CONFIG_DIR 'plugins\installed_plugins.json'))) 'setup --print changes no host state'
@@ -81,7 +81,7 @@ Check ($r.code -eq 0 -and $obj.ok -eq $true -and $obj.agents[0].outcome -eq 'upd
 $r = RunExe @('upgrade', '--agents', 'dsh', '--dry-run', '--json')
 Check ($r.code -eq 2) 'upgrade --agents dsh requires --profile'
 $r = RunExe @('upgrade', '--agents', 'pi', '--dry-run', '--json')
-Check ($r.code -eq 2) 'upgrade rejects unsupported Pi apply'
+Check ($r.code -eq 2 -and $r.text -match 'unknown agent: pi') 'upgrade rejects the removed Pi host'
 
 Write-Output '=== upgrade source-root discovery ==='
 $outside = Join-Path ([IO.Path]::GetTempPath()) ('context-moon-upgrade-' + $PID)

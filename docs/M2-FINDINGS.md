@@ -42,11 +42,11 @@ moon run --target native spike/session_probe -- _build/session-probe/session.db 
 - **验收范围**：本轮 gate 是单会话 118KB 输出 + 多会话隔离 + 重启/清理，不是“多进程并发写 10 万级字节”的完整压力验收（M1 的 2 writer × 80 行并发测试仍有效）。
 - `session.compact` 直接返回同一状态块；`session.end` 仅确认，无清理；`ctx_resume` 状态块是最新事件优先的 M2 最小实现，不是上游 ADR-0009 的完整评分/衰减算法。
 - `ctx_purge` 的 `session=true` 仅允许当前 session；按 `source` 删除不删除 `events`（事件是 session 维度）；`project=true` 会清空项目所有数据（明确危险操作）。
-- `hook` 仍只覆盖 Claude PostToolUse（stdout 对象）与 PreToolUse（read 整读）两种形状；fixtures 为手工构造的 Claude 形状，不是真实宿主录制；DSH/Codex/Pi 接入仍是 M3。
+- `hook` 仍只覆盖 Claude PostToolUse（stdout 对象）与 PreToolUse（read 整读）两种形状；fixtures 为手工构造的 Claude 形状，不是真实宿主录制；DSH/Codex 接入仍是 M3（Pi 支持后来已移除）。
 - MCP 会话身份仍来自 `CONTEXT_MOON_SESSION_ID`/`CLAUDE_SESSION_ID` 环境；工具参数不能改身份。
 - `doctor` 的“真正损坏库到达 doctor”路径在 `Store::open` 就会因无法读取/校验 schema 抛错而被 CLI 转成 exit 1；admin 内部的 `integrity_check != ok` 分支只能由构造的坏库触发，未做真实磁盘损坏测试。
 - 上游 `context-mode@2.2.25` fixture 仍未重生成（M0 遗留）；Unix socket/跨用户 ACL 未测。
 
 ## 4. 下一步（M2 余下 + M3）
 
-daemon 空闲退出与句柄池、并发 in-flight 设计、上游 owner/cleanup 共存、真实宿主 payload（Claude/Codex/Pi/DSH 适配器）、以及 M3 的 DSH 插件切换到本机 RPC。
+daemon 空闲退出与句柄池、并发 in-flight 设计、上游 owner/cleanup 共存、真实宿主 payload（Claude/Codex/DSH 适配器）、以及 M3 的 DSH 插件切换到本机 RPC。

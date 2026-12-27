@@ -40,8 +40,8 @@ node spike\admin_probe\verify.mjs                                        # ALL P
 - **压力验收是 SQLite 多进程并发**（4 进程直接 `core/index.index_text`），不是 4 个 MCP/daemon 请求同时在 daemon 内并发；daemon 顺序处理下，客户端仍可排队连接。
 - **busy 错误未单独注入**：4 进程 × 154KB 压力下未出现 `SQLITE_BUSY`（每次事务约 70–430ms，busy_timeout=5000）；不把“没出现 busy”当作 busy 错误分类已实测。
 - `core/store` 首次建库竞态修复用 `BEGIN IMMEDIATE` + recheck；stress gate 仍先单进程 init 以保证测试可重复性，另有 fresh DB 手动验证。
-- 仍未完成/未验证：真实宿主（Claude/Codex/Pi/DSH）M3 接入、上游 `context-mode@2.2.25` 重生成 fixture、Unix socket/跨用户 ACL、真实磁盘损坏/`integrity_check != ok` 的 admin 分支、协议版本协商的旧客户端兼容；`ctx_resume` 状态块仍是 M2 最小算法。
+- 仍未完成/未验证：真实宿主（Claude/Codex/DSH）M3 接入、上游 `context-mode@2.2.25` 重生成 fixture、Unix socket/跨用户 ACL、真实磁盘损坏/`integrity_check != ok` 的 admin 分支、协议版本协商的旧客户端兼容；`ctx_resume` 状态块仍是 M2 最小算法。
 
 ## 4. 结论
 
-`docs/IMPLEMENTATION.md` 的 M2 清单在“第一段 + 本轮硬化”后全部勾选；验收矩阵的并发/重启/清理项由 `tests/m2-gate.ps1`、`tests/m2-completion.ps1`、`tests/m2-stress.ps1` 与 `spike/admin_probe/verify.mjs` 覆盖。下一阶段进入 M3 宿主接入（DSH 插件经本机 RPC 使用引擎；Claude/Codex/Pi 原生插件/hooks）。
+`docs/IMPLEMENTATION.md` 的 M2 清单在“第一段 + 本轮硬化”后全部勾选；验收矩阵的并发/重启/清理项由 `tests/m2-gate.ps1`、`tests/m2-completion.ps1`、`tests/m2-stress.ps1` 与 `spike/admin_probe/verify.mjs` 覆盖。下一阶段进入 M3 宿主接入（DSH 插件经本机 RPC 使用引擎；Claude/Codex 原生插件/hooks；Pi 支持后来已移除）。

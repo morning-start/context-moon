@@ -1,7 +1,7 @@
 # context-moon 文档
 
 > **状态（2026-12-27）：M0–M2 已完成，M3 主链路与 DSH 沙盒验证通过，M4 执行工具已实现基础版并通过本地 gate。**
-> `setup`/`migrate`/`upgrade`、`ctx_upgrade` 与 Claude Code/Codex/DSH 宿主安装已实现；Pi apply/迁移、DSH provider 迁移、打包发布（M5）、daemon 对其他长操作的通用并发化与 POSIX 执行路径实测仍未完成；
+> `setup`/`migrate`/`upgrade`、`ctx_upgrade` 与 Claude Code/Codex/DSH 宿主安装已实现；Pi 支持已移除；DSH provider 迁移、打包发布（M5）、daemon 对其他长操作的通用并发化与 POSIX 执行路径实测仍未完成；
 > 进度与未完成项以 [IMPLEMENTATION.md](IMPLEMENTATION.md) 和 [M4-FINDINGS.md](M4-FINDINGS.md) 为准。
 
 ## 一句话目标
@@ -9,7 +9,7 @@
 用 **MoonBit 原生实现**做 Context Mode 的**完整替代（drop-in replacement）**：
 **每个用户共享一个实例**，同时支持 **`context-moon` 与 `context-mode`** 两种调用名；
 沿用 Context Mode 的外部设计（数据目录、`context.db`/schema、工具名、MCP server 名、CLI 约定），
-让 Claude Code、Codex、Pi、DSH 按各自原生方式接入，不再需要每会话一套 Node 运行时和 MCP 服务。
+让 Claude Code、Codex、DSH 按各自原生方式接入，不再需要每会话一套 Node 运行时和 MCP 服务。
 
 ## 文档地图与阅读顺序
 
@@ -21,13 +21,13 @@
 | 4 | [ARCHITECTURE.md](ARCHITECTURE.md) | 总体架构、共享 daemon、请求流、并发/故障/安全、原生形态 |
 | 5 | [STORAGE.md](STORAGE.md) | `~/.context-mode` 数据兼容、SQLite schema 基线、索引/检索、journal、清理 |
 | 6 | [CONTRACTS.md](CONTRACTS.md) | 工具面、CLI、本机 RPC、身份、阈值常量、失败与版本约定 |
-| 7 | [HOSTS.md](HOSTS.md) | Claude Code / Codex / Pi / DSH 的接入方式与各自边界 |
+| 7 | [HOSTS.md](HOSTS.md) | Claude Code / Codex / DSH 的接入方式与各自边界 |
 | 8 | [IMPLEMENTATION.md](IMPLEMENTATION.md) | 里程碑、交付顺序、测试与验收、工程化检查表、实现前的验证项 |
 | 9 | [M0-FINDINGS.md](M0-FINDINGS.md) | M0 技术底座验证结论：选型、实测命令/输出、未验证项 |
 | 10 | [M1-FINDINGS.md](M1-FINDINGS.md) | M1 共享核心竖切结论：daemon/RPC、工具、MCP/hook 入口、限制与未验证项 |
 | 11 | [M2-FINDINGS.md](M2-FINDINGS.md) | M2 第一段：session/状态块、hook.pre、stats/purge/doctor、限制与未验证项 |
 | 12 | [M2-COMPLETION.md](M2-COMPLETION.md) | M2 完成：idle 退出、LRU 句柄池、owner 标记、版本拒绝、并发压力验收 |
-| 13 | [M3-HOOKS.md](M3-HOOKS.md) | M3 第一段：Claude Code/Codex/Pi/DSH 伴生插件 hooks 与事件适配、限制与下一步 |
+| 13 | [M3-HOOKS.md](M3-HOOKS.md) | M3 第一段：Claude Code/Codex/DSH 伴生插件 hooks 与事件适配、限制与下一步 |
 | 14 | [OFFICIAL-TESTS.md](OFFICIAL-TESTS.md) | 官方 2.2.25 测试对照：已复刻行为、已修复差异与尚未覆盖项 |
 | 15 | [M4-FINDINGS.md](M4-FINDINGS.md) | M4 执行工具：已实现范围、验收证据、限制与未完成项 |
 | 16 | [M5-FINDINGS.md](M5-FINDINGS.md) | M5 setup：只读探测、Claude Code/Codex/DSH apply/remove、Claude Code/Codex 显式迁移、证据与限制 |
@@ -47,8 +47,8 @@
   使用与上游兼容的 schema（当前基线 v12）。不是另起一个数据库，也不改写上游数据格式。
 - **外部设计沿用上游**：数据格式、环境变量（如 `CONTEXT_MODE_DATA_DIR`）、工具面（9 个 `ctx_*`）、
   MCP server 名、运行时 CLI 形态与宿主插件身份都按上游对齐；新增的内部实现细节不外泄成新的调用方式。
-- **宿主**：Claude Code、Codex、Pi、DSH 都是一等支持。前三个按宿主原生插件/hook 机制接线；
-  DSH 的适配插件放在 `dsh-context-enhance` 仓库，通过本机 RPC 调共享 daemon。
+- **宿主**：Claude Code、Codex、DSH 都是一等支持；三者按各自宿主原生插件/hook 机制接线；
+  DSH 伴生插件在本仓库 `hosts/dsh/`；`dsh-context-enhance` 是独立 Provider 路线。
   不建通用的「万能适配器框架」。
 - **不抢别的层**：会话历史压缩、记忆提取/召回/注入属于 `dsh-context-forge`；
   本项目只做 Context Mode 自己的工具输出拦截、索引、检索、journal 和压缩后状态提示。

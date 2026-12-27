@@ -1,6 +1,6 @@
 # 宿主接入
 
-目标：四个宿主都用各自“原生”的方式接入，**入口薄、核心一份**。
+目标：三个宿主都用各自“原生”的方式接入，**入口薄、核心一份**。
 不写通用 Host Adapter 框架，也不为了统一而改宿主官方插件格式。
 
 ## 1. 总表
@@ -9,7 +9,6 @@
 |---|---|---|---|---|
 | **Claude Code** | 原生插件包：插件清单 + hooks 配置 + MCP 配置（+ 可选 skills） | 原生 hooks：`SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse` 等；按当前宿主版本文档核实 | MCP stdio 薄桥（server 名 `context-mode`） | 本仓库宿主接入包 `hosts/claude-code/` |
 | **Codex** | 原生插件包：插件清单 + hooks + MCP 配置（+ 可选 skills） | Codex hooks（注意：部分版本要求开启 hooks feature） | MCP stdio 薄桥 | 本仓库 `hosts/codex/`；安装时使用统一包 `hosts/claude-code/.codex-plugin/` |
-| **Pi** | 原生扩展（TypeScript）+ 可选内置 MCP | 扩展事件：`tool_call`、`tool_result`、`session_start`、压缩/输入等（以 Pi 当前扩展 API 为准） | 优先直接 `registerTool()` → RPC；备选内置 MCP 桥 | 本仓库 `hosts/pi/`（扩展是宿主自己的运行时，不是引擎依赖） |
 | **DSH** | 两条独立路线：本仓库 `hosts/dsh/` 的 context-moon 伴生插件；以及 `dsh-context-enhance` 的 Provider 集成 | DSH 工具管线（pre/post） | 伴生插件：DSH host tools `ctx_*`；enhance：现有 Provider 工具面 | **本仓库 `hosts/dsh/`**（伴生插件）；`dsh-context-enhance` 仓库（独立路线） |
 
 共同点：
@@ -30,10 +29,10 @@
 
 | Canonical | 用途 | 常见宿主来源 |
 |---|---|---|
-| `session.start` | 注册会话；启动提示（如 `ctx_resume` 可用） | Claude/Codex `SessionStart`；Pi `session_start`；DSH 会话开始 |
-| `session.prompt` | 记入 journal；可按 prompt 召回 | Claude `UserPromptSubmit`；Pi 输入事件；DSH 用户消息/管线 |
-| `hook.pre` | 大文件/危险整读拦截，返回 allow/deny | Claude/Codex `PreToolUse`；Pi `tool_call`；DSH `tools/pre-execute` |
-| `hook.post` | 大结果索引与替换，返回 allow/replace | Claude/Codex `PostToolUse`（含失败事件按宿主能力处理）；Pi `tool_result`；DSH `tools/post-execute` |
+| `session.start` | 注册会话；启动提示（如 `ctx_resume` 可用） | Claude/Codex `SessionStart`；DSH 会话开始 |
+| `session.prompt` | 记入 journal；可按 prompt 召回 | Claude `UserPromptSubmit`；DSH 用户消息/管线 |
+| `hook.pre` | 大文件/危险整读拦截，返回 allow/deny | Claude/Codex `PreToolUse`；DSH `tools/pre-execute` |
+| `hook.post` | 大结果索引与替换，返回 allow/replace | Claude/Codex `PostToolUse`（含失败事件按宿主能力处理）；DSH `tools/post-execute` |
 | `session.compact` | 压缩事件 → 生成/标记恢复状态 | 宿主压缩事件或 DSH/forge 共享的压缩信号 |
 | `session.state` | 取回有界状态块 | 宿主下一个注入点（如压缩后的 SessionStart/下一步） |
 | `session.end` | 收尾 | 宿主结束事件（有则用，无则不做伪信号） |
@@ -42,7 +41,6 @@
 
 - **Claude Code**：hook payload 中的 session/cwd 等字段；项目根优先按上游规则处理（如 `CLAUDE_PROJECT_DIR` 与 payload cwd）。
 - **Codex**：hook/插件上下文中的 session 与 cwd；项目根由入口解析为绝对路径。
-- **Pi**：扩展上下文的 session/cwd；不要从工具参数里取身份。
 - **DSH**：插件上下文里的 session/agent 与项目工作目录。
 - 宿主没有提供可用 session 身份的 MCP 工具调用：入口使用宿主允许的会话绑定方式（MCP `_meta`、与会话绑定的桥、或插件上下文）。
   找不到时，工具可以按 project 范围工作，但 `scope:"session"` 必须明确失败；**禁止用“最近活跃会话”来猜**。
@@ -70,22 +68,9 @@
 - 工具通过 MCP 薄桥暴露；若某些工具被宿主策略屏蔽，保持 `ctx_*` 名称一致并记录该差异。
 - 参考上游 `.codex-plugin/`、`src/adapters/codex.ts`。
 
-### 3.3 Pi
+### 3.3 DSH
 
-- 交付形态：Pi 原生扩展（TypeScript），在 Pi 进程内注册：
-  - `tool_call`：拦截/修改工具调用（对应 pre；是否支持阻止/改参数按 Pi 当前 API）；
-  - `tool_result`：修改结果（对应 post；保留非文本内容）；
-  - `session_start` 等生命周期事件：注册会话、压缩恢复；
-  - `registerTool()`：注册 `ctx_*` 工具，直接 RPC 到共享 daemon；如实现成本高，可退回 Pi 内置 MCP 挂薄桥。
-- 扩展文件只做宿主 API ↔ RPC 的翻译；不要复制引擎逻辑。
-- 扩展/包身份尽量沿用 `context-mode`；如果 Pi/npm 的发行渠道必须使用别的包名，至少保持扩展名、
-  MCP 工具名和 `ctx_*` 工具名不变，并记录安装差异。
-- 参考上游 `src/adapters/pi.ts`、`src/entries/pi.ts` 和 Pi 扩展文档；注意 Pi 内的工具调用也会经过常规工具管线。
-- Pi 宿主本身用 JS/TS 不影响“引擎无 Node 链”：扩展由 Pi 加载，核心仍是原生二进制。
-
-### 3.4 DSH
-
-#### 3.4.1 本仓库的 context-moon 伴生插件（`hosts/dsh/`）
+#### 3.3.1 本仓库的 context-moon 伴生插件（`hosts/dsh/`）
 
 - 本仓库直接维护一个独立的 DSH 插件包（`@context-moon/dsh-plugin`，行 id `context-moon`），是 context-moon 自带的 DSH 伴生插件。它和 `dsh-context-enhance` 没有关联：不 import enhance、不读 enhance 配置、不注册 enhance 的 provider/pipeline/设置面，也不把本文件下面的 enhance 路线当作设计约束。
 - 形态：DSH bundle（`package.json` + `cordis.patch.yml` + `index.js` + `locale/` + `icon.svg`），一个 bundle 行插入当前 profile。
@@ -93,7 +78,7 @@
 - 身份：DSH `exec.agent.id` 作为 session；`workingDirectory.ensure(agent, signal)` 作为项目根/cwd；不猜会话，不读模型参数。
 - 该伴生插件只覆盖工具面和 pre/post 工具 hooks；会话生命周期/用户 prompt 注入尚未接入。
 
-#### 3.4.2 `dsh-context-enhance` 的 Provider 路线（另一仓，独立）
+#### 3.3.2 `dsh-context-enhance` 的 Provider 路线（另一仓，独立）
 
 - **这条 Provider 路线不在本仓库实现**。`dsh-context-enhance` 负责provider/插件、DSH 工具管线、设置 UI；
   context-moon 提供本机 RPC 与数据格式。
@@ -118,7 +103,7 @@
 
 ## 4. 交付边界
 
-- 本仓库可以包含 Claude Code/Codex/Pi 的接入配置和最小入口源码；这些入口不包含工具实现。
+- 本仓库可以包含 Claude Code/Codex/DSH 的接入配置和最小入口源码；这些入口不包含工具实现。
 - DSH 的插件/Provider/管线实现独立放在 `dsh-context-enhance`，通过 RPC 契约依赖本引擎；
   本仓库不在运行时依赖 enhance。
 - 各宿主的安装/卸载/设置 UI 属于宿主接入包或 enhance，不在核心引擎里。

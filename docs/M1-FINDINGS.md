@@ -54,10 +54,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\m1-gate.ps1   # 末行
 - 句柄池、空闲退出、强制版本握手、事务中途故障注入（当前注入是项目目录打开失败）。
 - 真正的并发 in-flight（需要线程/多路复用或每连接独立进程；M1 明确不做）。
 - DSH 插件接入（`dsh-context-enhance`）未改；本仓 RPC 已可供其使用，但 DSH 侧切换不在本轮。
-- Claude/Codex/Pi 的真实宿主角逐与进入 M3。
+- Claude/Codex 的真实宿主角逐与进入 M3（Pi 支持后来已移除）。
 - `core/store` 的 M1 清单含“句柄池”，本轮未做；[IMPLEMENTATION.md] 该条保留未勾选。
 
 ## 5. 下一步
 
 M2：会话连续性（`session.start/prompt/compact/end/state`、有界状态块）、`hook.pre`、`ctx_stats/purge/doctor`、daemon 空闲退出/自动恢复、句柄池与并发压力、更多错误分类。
-

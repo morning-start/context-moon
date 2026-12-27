@@ -67,12 +67,8 @@ ELv2 不是可随便复制的 Apache/MIT 代码。请把它当作：
   改用共享 daemon 的本机 RPC（见 [HOSTS.md](HOSTS.md)）。
 - 该路径是当前开发机参考，不是本项目的运行依赖；换机器后以 `dsh-context-enhance` 仓库为准。
 
-## 3. Pi / 其他宿主格式参考
+## 3. 宿主格式参考
 
-- Pi 扩展文档：[Pi Extensions](https://docs.earendil.com/pi/latest/extensions)、
-  [coding-agent extensions.md](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md)。
-  关注：`tool_call` 可阻止/修改调用、`tool_result` 可修改结果、`session_start`、`registerTool()`、
-  内置 MCP 工具走常规工具管线。
 - Claude Code / Codex 的原生插件与 hook 字段：以上游参考仓库的 `.claude-plugin/`、`.codex-plugin/`、
   `src/adapters/claude-code.ts`、`src/adapters/codex.ts`、`docs/install/` 为起点，
   并在实现时用当前宿主版本核验（尤其 Codex 的 hooks feature 开关和超时单位）。

@@ -20,7 +20,7 @@ Context Mode 已经证明了一件事：把大段工具输出、长文件和大�
 **用 MoonBit 原生实现 Context Mode 的完整替代，做成每用户一个共享实例；
 同时支持 `context-moon` 和 `context-mode` 两个调用名，沿用 Context Mode 的外部设计
 （数据目录、数据库/schema、工具面、MCP server 与 CLI 约定），
-让 Claude Code、Codex、Pi、DSH 都能按各自原生方式接入。**
+让 Claude Code、Codex、DSH 都能按各自原生方式接入。**
 
 ## 具体目标
 
@@ -39,7 +39,7 @@ Context Mode 已经证明了一件事：把大段工具输出、长文件和大�
 - **每个 OS 用户一个 daemon**，多个宿主、多个会话共用；会话状态不放在进程内存里。
 - 共享的是引擎与数据访问，不是会话隐私：按项目数据库和 session_id 做逻辑隔离。
 - 前端入口保持薄：Claude Code/Codex 可用标准 hooks + 薄的 stdio MCP 桥；
-  Pi/DSH 直接走进程内插件 + 本机 RPC；每会话不启动一套引擎。
+  DSH 直接走进程内插件 + 本机 RPC；每会话不启动一套引擎。
 - v1 不做 WASM 引擎。原因是 daemon、SQLite/FTS、子进程、本机 IPC 都落在原生侧；
   将来如确有宿主只能嵌入纯计算模块，再单独评估 WASM。
 
@@ -66,13 +66,12 @@ Context Mode 已经证明了一件事：把大段工具输出、长文件和大�
 - 不承诺接管 npm registry 的 `context-mode` 包名或外部项目写死的上游源码路径；这些需要调用方改用我们的
   发布物或安装层别名。
 
-### G4. 四个一等宿主
+### G4. 三个一等宿主
 
 - **Claude Code**：原生插件格式 + hooks + MCP 桥。
 - **Codex**：原生插件格式 + hooks + MCP 桥。
-- **Pi**：原生扩展/hook 事件，直接调共享 daemon；必要时可退回 MCP 桥。
-- **DSH**：在 `dsh-context-enhance` 写适配插件，走 DSH 工具管线与本机 RPC；
-  不再为每个会话启动 Node MCP 进程。
+- **DSH**：本仓库 `hosts/dsh/` 伴生插件走 DSH 工具管线与本机 RPC；
+  不再为每个会话启动 Node MCP 进程；`dsh-context-enhance` 是独立 Provider 路线。
 - 宿主插件尽量沿用上游插件/服务命名（`context-mode`、`ctx_*`），以免已有外部配置失效；
   具体前缀和安装方式以宿主实际规则为准。
 - 接入方式只保留各宿主原生形态，不引入一套自造的通用适配器运行时。
@@ -119,7 +118,7 @@ Context Mode 已经证明了一件事：把大段工具输出、长文件和大�
 
 - 不接管会话历史压缩、digest、surface replace、claim store、记忆提取/召回/注入（属于 forge）。
 - 不做远程/多用户服务、云端索引、团队共享、Web 控制台、遥测。
-- 不在 v1 复刻上游支持的全部 11 个宿主；先把四个宿主做扎实，并保留按原生插件扩展的空间。
+- 不在 v1 复刻上游支持的全部 11 个宿主；先把三个宿主做扎实，并保留按原生插件扩展的空间。
   对不支持/未知的宿主，hook 路径按兼容规则 fail-open，MCP 通用入口仍可用。
 - 不实现自定义通用适配器协议、动态插件系统或每宿主一套核心逻辑。
 - 不做自定义全文索引/排序引擎；没有充分理由就不偏离 SQLite FTS5 和上游数据布局。

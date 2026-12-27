@@ -147,7 +147,7 @@ fn write_context_output(
   event_name : String,
   text : String,
 ) -> Unit {
-  if host == "pi" || host == "dsh" {
+  if host == "dsh" {
     write_stdout(
       json_obj([("additionalContext", Json::string(text))]).stringify(),
     )
@@ -168,7 +168,7 @@ fn write_context_output(
 
 ///|
 fn write_pretool_deny(host : String, reason : String) -> Unit {
-  if host == "pi" || host == "dsh" {
+  if host == "dsh" {
     write_stdout(
       json_obj([
         ("permissionDecision", Json::string("deny")),
@@ -201,7 +201,7 @@ fn write_post_replace(
   if host == "codex" {
     // Upstream Codex hooks declare no replace capability: index the result, return no patch.
     return
-  } else if host == "pi" || host == "dsh" {
+  } else if host == "dsh" {
     write_stdout(
       json_obj([
         ("replace", Json::boolean(true)),
@@ -259,7 +259,7 @@ fn write_post_replace(
 ///|
 fn run_hook(args : Array[String]) -> Int32 {
   let host = parse_agent(args)
-  if host != "claude-code" && host != "codex" && host != "pi" && host != "dsh" {
+  if host != "claude-code" && host != "codex" && host != "dsh" {
     return 0
   }
   let line = match read_stdin_line() {
@@ -482,7 +482,7 @@ fn run_tools(_args : Array[String]) -> Int32 {
 fn run_tool_bridge(args : Array[String]) -> Int32 {
   let host = match flag_value(args, "--agent") {
     Some(v) => v
-    None => "pi"
+    None => "claude-code"
   }
   let name = match flag_value(args, "--name") {
     Some(v) => v

@@ -107,7 +107,7 @@ fn setup_valid_profile_name(name : String) -> Bool {
 
 ///|
 fn setup_known_ids() -> Array[String] {
-  ["claude-code", "codex", "pi", "dsh"]
+  ["claude-code", "codex", "dsh"]
 }
 
 ///|
@@ -151,13 +151,6 @@ fn setup_specs(home : String) -> Array[HostSpec] {
     codex_dir + "/hooks.json",
     codex_dir + "/plugins/installed_plugins.json",
   ]
-  let pi : Array[String] = [
-    home + "/.pi/agent/settings.json",
-    home + "/.pi/settings.json",
-    home + "/.pi/agent/packages.json",
-    home + "/.pi/agent/packages/context-mode/package.json",
-    home + "/.pi/agent/packages/context-moon/package.json",
-  ]
   let dsh_home = setup_dsh_home()
   let dsh : Array[String] = []
   let profiles = dsh_home + "/profiles"
@@ -181,13 +174,6 @@ fn setup_specs(home : String) -> Array[HostSpec] {
       install_mode: "config-mcp",
       detect_dir: codex_dir,
       paths: codex,
-    },
-    {
-      id: "pi",
-      hooks: "in-process",
-      install_mode: "in-process",
-      detect_dir: home + "/.pi",
-      paths: pi,
     },
     {
       id: "dsh",
@@ -380,12 +366,12 @@ fn setup_usage() -> String {
     "       context-moon setup --remove --agents dsh --profile <name> --yes [--json]",
     "", "Read-only host detection:", "  --list        list the first-class hosts and whether each is detected",
     "  --dry-run     scan host config files and report context-moon/context-mode entries",
-    "  --json        emit machine-readable JSON", "  --agents <ids> claude-code, codex, pi, dsh (comma-separated)",
+    "  --json        emit machine-readable JSON", "  --agents <ids> claude-code, codex, dsh (comma-separated)",
     "  --profile <name> target DSH profile (required for DSH apply/remove)", "  --print <id>  print manual setup for one agent; change nothing",
     "", "Apply/remove (run from the repository root):", "  --repair      install the local plugin/bundle for the selected agent",
     "  --remove      remove the local plugin/bundle for the selected agent", "  --yes         confirm apply/remove (required in this build)",
     "", "Claude Code and Codex use the local marketplace/plugin route; DSH installs the",
-    "local @context-moon/dsh-plugin bundle into an existing --profile. Pi remains read-only.",
+    "local @context-moon/dsh-plugin bundle into an existing --profile.",
   ].join("\n")
 }
 

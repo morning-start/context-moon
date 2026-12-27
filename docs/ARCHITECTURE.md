@@ -3,11 +3,11 @@
 ## 1. 形态总览
 
 ```text
- Claude Code / Codex                    Pi (extension)              DSH plugin
- hooks(外部命令) + MCP stdio 桥         进程内事件 + IPC             (在 enhance 仓库)
-          │                                   │                          │
-          │ 薄入口                            │ 薄入口                    │ 薄入口
-          └───────────────┬───────────────────┴──────────────────────────┘
+ Claude Code / Codex                               DSH plugin
+ hooks(外部命令) + MCP stdio 桥                    本仓库伴生插件
+          │                                             │
+          │ 薄入口                                       │ 薄入口
+          └──────────────────────┬──────────────────────┘
                           │ 本机 RPC（命名管道 / Unix domain socket）
                           ▼
                context-moon daemon（每用户一个）
@@ -57,8 +57,7 @@
 | 入口 | 职责 | 位置 |
 |---|---|---|
 | `context-moon` / `context-mode hook --agent <id>` | 读宿主 stdin payload → 规范化 RPC → 输出宿主响应；任何内部错误放行；也接受上游旧 `hook <platform> <event>` | 本仓库 CLI |
-| `context-moon` / `context-mode mcp`（或 `server`、bare-pipe） | MCP stdio 薄桥：把 MCP JSON-RPC 转发给 daemon；供 Claude Code/Codex 或 Pi 备选使用 | 本仓库 CLI |
-| Pi 扩展 | 在 Pi 进程内注册工具/监听事件 → 直接 RPC；避免每会话起桥进程 | 本仓库的 Pi 接入包 |
+| `context-moon` / `context-mode mcp`（或 `server`、bare-pipe） | MCP stdio 薄桥：把 MCP JSON-RPC 转发给 daemon；供 Claude Code/Codex 使用 | 本仓库 CLI |
 | DSH 伴生插件 | DSH 工具管线/宿主工具 → `context-moon hook/tool` CLI 桥 → RPC；不启动每会话 MCP | 本仓库 `hosts/dsh/` |
 | DSH Provider（enhance 路线） | DSH 工具管线/Provider 工具面 → 直接 RPC；不启动每会话 MCP | **`dsh-context-enhance` 仓库** |
 | 原生插件配置 | Claude Code `/ Codex` 的 hooks/MCP 配置与 skills；只指向入口 | 本仓库接入包 |
@@ -99,7 +98,7 @@
 
 ### 3.3 工具调用
 
-- 宿主通过 MCP 桥（Claude/Codex，或 Pi 的可选路径）或直接 RPC（Pi/DSH）调用 `ctx_*`。
+- 宿主通过 MCP 桥（Claude/Codex）或直接 RPC（DSH）调用 `ctx_*`。
 - 所有工具共享同一套处理函数和契约；MCP 仅是一种传输/工具暴露方式。
 - 工具调用失败返回结构化错误，不静默回退；每个工具响应的长度受统一常量约束。
 
@@ -107,7 +106,7 @@
 
 - `session.start` / `session.prompt` / `session.compact` / `session.end` 由宿主入口按原生事件触发。
 - prompt/工具/编辑/错误/索引等写入 journal；压缩后由引擎从 journal 选出有界的、整行/指针化的状态块。
-- 不同宿主注入时机不同（Claude/Codex 的 SessionStart、Pi 的扩展事件、DSH 的 pre-step 等），
+- 不同宿主注入时机不同（Claude/Codex 的 SessionStart、DSH 的 pre-step 等），
   由各自入口按 [HOSTS.md](HOSTS.md) 处理；引擎只负责产出确定性的状态内容。
 - 与 context-forge 共存时，不能假设双方会发对方的信号；DSH 适配器需覆盖原生压缩和 forge surface replace 路径，
   且遵守本仓/forge 的单写者、预算边界（见 [HOSTS.md](HOSTS.md)）。
@@ -127,7 +126,7 @@
 ### 4.1 为什么是 daemon
 
 - 一个引擎进程服务所有会话；会话数增加时，不复制数据库连接、FTS 缓存、运行时。
-- hooks 是短命客户端；MCP stdio 桥是可选薄客户端；Pi/DSH 是进程内客户端。
+- hooks 是短命客户端；MCP stdio 桥是可选薄客户端；DSH 是进程内客户端。
 - daemon 可以重启；因为 session 状态来自 SQLite/journal，不依赖进程内长期内存。
 - v1 允许 Claude/Codex 因为 MCP 客户端限制保留每会话薄 stdio 桥；
   这不是第二个引擎，不持有索引。若实测桥的内存或延迟不可接受，再评估 daemon 自带 HTTP MCP；
@@ -174,7 +173,7 @@
 - **`dsh-context-enhance`**：拥有 DSH 的宿主插件、工具管线映射、设置页/Provider 生命周期；
   context-moon 只提供本机 RPC 契约和原生引擎。DSH 插件通过 RPC 使用共享实例，不 npx 起上游 MCP。
 - **`dsh-context-forge`**：拥有会话历史压缩、记忆、召回注入；context-moon 不写这些数据、不做这些算法。
-- 宿主接入包（Claude/Codex/Pi）属于本仓库的原生实验：只放配置和薄入口，不放业务规则。
+- 宿主接入包（Claude/Codex/DSH）属于本仓库的原生实验：只放配置和薄入口，不放业务规则。
 
 ## 8. 参照 DSH 现有适配器的落地映射
 
@@ -212,5 +211,5 @@ DSH 侧现有实现（`dsh-context-enhance`，本机目录 `dsh-context-lighten`
    daemon/DB 失败时原始结果原样放行、重启后索引仍在。
 
 这条闭环通过后，再按 [IMPLEMENTATION.md](IMPLEMENTATION.md) 的 M2 补 `hook.pre` 与 `session.*`（DSH 的 preExecute、
-prompt journal、压缩后状态块），M3 接 Claude/Codex/Pi，M4 补 `ctx_execute` / `ctx_batch`。
+prompt journal、压缩后状态块），M3 接 Claude/Codex/DSH，M4 补 `ctx_execute` / `ctx_batch`。
 共享实例的正确性在这条闭环里就能先验证：多个 DSH 会话只连同一个 daemon，会话状态在 DB 里，进程重启不丢。

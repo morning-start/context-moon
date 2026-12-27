@@ -12,7 +12,7 @@
 | MCP server 名 | `context-mode`（具体工具前缀由宿主插件名决定） |
 | 工具名 | 与上游一致，共 9 个：`ctx_execute`、`ctx_batch`、`ctx_index`、`ctx_search`、`ctx_resume`、`ctx_stats`、`ctx_doctor`、`ctx_upgrade`、`ctx_purge` |
 | 宿主插件身份 | 在宿主允许时沿用插件名/服务键 `context-mode`、工具名 `ctx_*`、skills 名（见 COMPATIBILITY） |
-| 宿主机标识 | `claude-code`、`codex`、`pi`、`dsh`；未知值按普通字符串保留，不硬编码分支逻辑 |
+| 宿主机标识 | `claude-code`、`codex`、`dsh`；未知值按普通字符串保留，不硬编码分支逻辑 |
 
 目标是完整替代 Context Mode：外部调用方式、数据、工具面与插件身份对齐，内部实现可以完全不同。
 完整兼容矩阵和边界见 [COMPATIBILITY.md](COMPATIBILITY.md)。
@@ -95,7 +95,7 @@ context-moon version            # 本项目扩展：等价 --version
 
 - `hook`：从 stdin 读宿主 payload，向 daemon 发 RPC，向 stdout 写宿主要求的响应；
   任何内部错误、超时或 daemon 不可用都必须输出宿主可接受的**放行**结果并记本地日志。
-  `--agent` 支持本项目的一等宿主（`claude-code`/`codex`/`pi`/`dsh`）；不支持的 agent/platform
+  `--agent` 支持本项目的一等宿主（`claude-code`/`codex`/`dsh`）；不支持的 agent/platform
   按上游兼容规则 fail-open，不假装成功。
 - `mcp`/`server`/bare-pipe：只负责 MCP 协议与 RPC 转发，不实现独立业务逻辑；工具实现只有一份。
   接受 `--agent` 但不要因未知/非一等 agent 拒绝启动通用 MCP server。

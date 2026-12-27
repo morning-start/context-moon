@@ -76,7 +76,7 @@ try {
   $r = RunSetup @('setup', '--repair', '--agents', 'claude-code', '--json')
   Check ($r.code -eq 2 -and $r.text -match 'requires --yes') 'repair without --yes is refused'
   $r = RunSetup @('setup', '--repair', '--agents', 'pi', '--yes', '--json')
-  Check ($r.code -eq 2 -and $r.text -match 'currently supports only') 'repair for an unsupported host is refused'
+  Check ($r.code -eq 2 -and $r.text -match 'unknown agent: pi') 'removed Pi host is refused'
   $r = RunSetup @('setup', '--remove', '--yes', '--json')
   Check ($r.code -eq 2 -and $r.text -match 'requires --agents claude-code') 'remove without an explicit host is refused'
 
@@ -102,4 +102,3 @@ try {
 }
 Remove-Item -Recurse -Force -LiteralPath $tmp -ErrorAction SilentlyContinue
 Write-Output 'M5_SETUP_APPLY_OK'
-
