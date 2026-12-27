@@ -117,3 +117,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-upgrade.ps1       #
 - 只读探测只做文本标记，不解析 JSON/TOML/YAML；同一文件同时包含 `context-mode` 与 `context-moon` 时只报 `mentionsContextMode`，不精确判定旧条目。`migrate` 的清理只针对上述已知结构；项目级 MCP、内联 TOML、自定义包装脚本和未知旧条目不会被改写，需人工检查。
 - `migrate` 预览会调用宿主 CLI 读取状态；首次运行时 Claude/Codex 可能初始化自己的配置元数据。迁移回滚后旧 plugin/marketplace 缓存不保证自动恢复。
 - 真实用户 profile 的安装/升级与完整模型回合仍未执行；现有验证都在隔离 `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/`DSH_HOME` 中进行。
+
+## 7. npm 发布与 trusted publishing
+
+- 已创建 GitHub 仓库 `morning-start/context-moon`，并发布 `context-moon@0.1.0`（Windows x64 预览）。
+- npm 包提供 `context-moon` / `context-mode` 两个薄 Node launcher，内部启动包内原生 exe；包内带 Claude Code/Codex/DSH 宿主资源。
+- 已配置 npm trusted publishing：包 `context-moon`，仓库 `morning-start/context-moon`，workflow `npm-publish.yml`，权限 `createPackage`/`createStagedPackage`。
+- 后续发布由 `.github/workflows/npm-publish.yml` 在 `v*` tag 或手动触发时完成；版本已存在时跳过。
+- 构建、发布和限制说明见 [NPM.md](NPM.md)。当前只有 Windows x64 制品；Linux/macOS 尚未发布。

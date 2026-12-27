@@ -31,5 +31,18 @@ jobs:
       - name: Verify npm package contents
         run: npm run prepack
 
+      - name: Check whether this version is already published
+        id: published
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if npm view "context-moon@${VERSION}" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "context-moon@${VERSION} is already published; skipping publish"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish to npm
+        if: steps.published.outputs.skip != 'true'
         run: npm publish --access public --provenance
