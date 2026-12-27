@@ -61,6 +61,7 @@
   单次捕获上限为 `EXEC_CAPTURE_CAP`，超过时结果明确标记截断。
 - `ctx_batch` 顺序执行 shell 命令并合并输出；大输出写入共享索引；某条命令非 0 退出作为内容返回，不把整个工具标成错误。
 - `ctx_search` 的 `source` 按 source label 精确过滤；带非空 `source` 时允许空 query，用来取回该 source 的末尾行。
+- `ctx_search` 的 `offset` 用于 relevance 命中或 source 行分页；source + 空 query 时从末尾向前翻页。`sort=timeline` 用 `after`（毫秒时间戳）翻页，按 scope 列出 sources 与 events（不按 queries/source 过滤），不使用 `offset`。
 - 通过 daemon 的 `tool.call` 调用 `ctx_execute`/`ctx_batch` 时，daemon 把请求交给短命 worker 进程，
   worker 直接把响应写回客户端管道；RPC 请求/响应形状不变，daemon 在长执行期间继续服务其他连接。
 

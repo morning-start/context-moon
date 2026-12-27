@@ -137,15 +137,15 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 - [x] `ctx_batch`：多命令 + 检索一次完成；索引与 `ctx_execute`/`ctx_search` 同源。
       — 已实现；小输出本地检索，大输出写入共享索引并返回查询结果/指针；`tests/m4-exec.ps1` 覆盖。
 - [x] 更新 pre-tool 的拒绝提示，指向已实现的 `ctx_execute`；按上下游路径匹配（Bash/PowerShell 等）验证。
-      — read 拒绝文案已更新并指向 `ctx_execute`（`m2-gate` 已更新断言）；尚未实现针对 Bash/PowerShell 等 shell 命令的 pre-tool 策略。
-- [ ] 可选：URL 索引、更多语言运行时探测、平台适配；未做能力必须明确报错。
+      — read 拒绝文案已更新并指向 `ctx_execute`（`m2-gate` 已更新断言）；黑盒核对上游 2.2.25 的 hook 不对 Bash/PowerShell shell 命令返回拦截，当前 pre-tool 只拒绝无范围整读。
+- [~] 可选：URL 索引（schema 已暴露，调用明确报不支持）、更多语言运行时探测、平台适配。
 
 验收：Windows/Linux（至少目标平台）上超时/取消能杀掉子进程树；输出上限与完整索引行为正确；
 不因执行工具阻塞 daemon 的其他请求。
 
 > M4 状态（2026-12-27）：**部分完成**。执行工具与 gate 已落地（`tests/m4-exec.ps1` → `M4_EXEC_OK`）；
 > `ctx_execute`/`ctx_batch` 已交由短命 worker 执行，daemon 在长执行期间仍可快速服务其他请求（gate 已验证）。
-> 未完成：POSIX 路径未实测；pre-tool shell 策略、URL 索引未做。详见 [M4-FINDINGS.md](M4-FINDINGS.md)。
+> 未完成：POSIX 路径未实测；URL 索引未做（当前明确报不支持）。pre-tool 已按上游 2.2.25 黑盒行为核对：只拒绝无范围整读，shell 命令不拦截。详见 [M4-FINDINGS.md](M4-FINDINGS.md)。
 
 ### M5 — 兼容收尾、硬化与发布
 
