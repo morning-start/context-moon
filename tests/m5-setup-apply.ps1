@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Continue'
+$ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $exe = Join-Path $root '_build\native\debug\build\cmd\context-moon\context-moon.exe'
@@ -75,8 +75,8 @@ try {
   Write-Output '=== parameter guards ==='
   $r = RunSetup @('setup', '--repair', '--agents', 'claude-code', '--json')
   Check ($r.code -eq 2 -and $r.text -match 'requires --yes') 'repair without --yes is refused'
-  $r = RunSetup @('setup', '--repair', '--agents', 'codex', '--yes', '--json')
-  Check ($r.code -eq 2 -and $r.text -match 'only --agents claude-code') 'repair for another host is refused'
+  $r = RunSetup @('setup', '--repair', '--agents', 'pi', '--yes', '--json')
+  Check ($r.code -eq 2 -and $r.text -match 'currently supports only') 'repair for an unsupported host is refused'
   $r = RunSetup @('setup', '--remove', '--yes', '--json')
   Check ($r.code -eq 2 -and $r.text -match 'requires --agents claude-code') 'remove without an explicit host is refused'
 
@@ -102,5 +102,4 @@ try {
 }
 Remove-Item -Recurse -Force -LiteralPath $tmp -ErrorAction SilentlyContinue
 Write-Output 'M5_SETUP_APPLY_OK'
-
 

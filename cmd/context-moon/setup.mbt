@@ -49,6 +49,7 @@ priv struct SetupOptions {
   json : Bool
   help : Bool
   agents : Array[String]?
+  profile : String?
 }
 
 ///|
@@ -74,6 +75,33 @@ fn setup_claude_config_dir() -> String {
     Some(v) if v != "" => v
     _ => setup_home() + "/.claude"
   }
+}
+
+///|
+fn setup_codex_home() -> String {
+  match @env.get_env_var("CODEX_HOME") {
+    Some(v) if v != "" => v
+    _ => setup_home() + "/.codex"
+  }
+}
+
+///|
+fn setup_dsh_home() -> String {
+  match @env.get_env_var("DSH_HOME") {
+    Some(v) if v != "" => v
+    _ => setup_home() + "/.dsh"
+  }
+}
+
+///|
+fn setup_valid_profile_name(name : String) -> Bool {
+  name != "" &&
+  name != "." &&
+  name != ".." &&
+  !name.contains("/") &&
+  !name.contains("\\") &&
+  !name.contains(":") &&
+  !name.contains("..")
 }
 
 ///|
@@ -116,10 +144,11 @@ fn setup_specs(home : String) -> Array[HostSpec] {
       home + "/.claude/plugins/installed_plugins.json",
     ]
   }
+  let codex_dir = setup_codex_home()
   let codex : Array[String] = [
-    home + "/.codex/config.toml",
-    home + "/.codex/hooks.json",
-    home + "/.codex/plugins/installed_plugins.json",
+    codex_dir + "/config.toml",
+    codex_dir + "/hooks.json",
+    codex_dir + "/plugins/installed_plugins.json",
   ]
   let pi : Array[String] = [
     home + "/.pi/agent/settings.json",
@@ -128,8 +157,9 @@ fn setup_specs(home : String) -> Array[HostSpec] {
     home + "/.pi/agent/packages/context-mode/package.json",
     home + "/.pi/agent/packages/context-moon/package.json",
   ]
+  let dsh_home = setup_dsh_home()
   let dsh : Array[String] = []
-  let profiles = home + "/.dsh/profiles"
+  let profiles = dsh_home + "/profiles"
   for name in setup_list_dir(profiles) {
     let base = profiles + "/" + name
     dsh.push(base + "/package.json")
@@ -148,7 +178,7 @@ fn setup_specs(home : String) -> Array[HostSpec] {
       id: "codex",
       hooks: "home-file",
       install_mode: "config-mcp",
-      detect_dir: home + "/.codex",
+      detect_dir: codex_dir,
       paths: codex,
     },
     {
@@ -162,7 +192,7 @@ fn setup_specs(home : String) -> Array[HostSpec] {
       id: "dsh",
       hooks: "bundle",
       install_mode: "dsh-bundle",
-      detect_dir: home + "/.dsh",
+      detect_dir: dsh_home,
       paths: dsh,
     },
   ]
@@ -342,23 +372,19 @@ fn setup_dry_run_json(infos : Array[HostInfo]) -> Json {
 ///|
 fn setup_usage() -> String {
   [
-    "usage: context-moon setup --list [--json] [--agents <ids>]",
-    "       context-moon setup --dry-run [--json] [--agents <ids>]",
-    "       context-moon setup --repair --agents claude-code --yes [--json]",
-    "       context-moon setup --remove --agents claude-code --yes [--json]",
-    "",
-    "Read-only host detection:",
-    "  --list        list the first-class hosts and whether each is detected",
+    "usage: context-moon setup --list [--json] [--agents <ids>]", "       context-moon setup --dry-run [--json] [--agents <ids>]",
+    "       context-moon setup --repair --agents claude-code --yes [--json]", "       context-moon setup --repair --agents codex --yes [--json]",
+    "       context-moon setup --repair --agents dsh --profile <name> --yes [--json]",
+    "       context-moon setup --remove --agents claude-code --yes [--json]", "       context-moon setup --remove --agents codex --yes [--json]",
+    "       context-moon setup --remove --agents dsh --profile <name> --yes [--json]",
+    "", "Read-only host detection:", "  --list        list the first-class hosts and whether each is detected",
     "  --dry-run     scan host config files and report context-moon/context-mode entries",
-    "  --json        emit machine-readable JSON",
-    "  --agents <ids> claude-code, codex, pi, dsh (comma-separated)",
-    "",
-    "Claude Code apply (run from the repository root):",
-    "  --repair      install context-mode@context-mode from the local marketplace",
-    "  --remove      uninstall context-mode and remove the local marketplace",
-    "  --yes         confirm apply/remove (required in this build)",
-    "",
-    "Only Claude Code apply/remove is implemented; other hosts support --list/--dry-run.",
+    "  --json        emit machine-readable JSON", "  --agents <ids> claude-code, codex, pi, dsh (comma-separated)",
+    "  --profile <name> target DSH profile (required for DSH apply/remove)", "",
+    "Apply/remove (run from the repository root):", "  --repair      install the local plugin/bundle for the selected agent",
+    "  --remove      remove the local plugin/bundle for the selected agent", "  --yes         confirm apply/remove (required in this build)",
+    "", "Claude Code and Codex use the local marketplace/plugin route; DSH installs the",
+    "local @context-moon/dsh-plugin bundle into an existing --profile. Pi remains read-only.",
   ].join("\n")
 }
 
@@ -372,6 +398,7 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
   let mut json = false
   let mut help = false
   let mut agents : Array[String]? = None
+  let mut profile : String? = None
   let mut i = 2
   while i < args.length() {
     let arg = args[i]
@@ -412,6 +439,26 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
         raise SetupError("--agents requires at least one agent id")
       }
       agents = Some(ids)
+    } else if arg == "--profile" {
+      if i + 1 >= args.length() {
+        raise SetupError("--profile requires a value")
+      }
+      i += 1
+      let name = args[i].trim().to_owned()
+      if !setup_valid_profile_name(name) {
+        raise SetupError(
+          "--profile requires a simple profile name without path separators",
+        )
+      }
+      profile = Some(name)
+    } else if arg.has_prefix("--profile=") {
+      let name = arg.substring(start=10).trim().to_owned()
+      if !setup_valid_profile_name(name) {
+        raise SetupError(
+          "--profile requires a simple profile name without path separators",
+        )
+      }
+      profile = Some(name)
     } else if arg == "--no-color" ||
       arg == "--quiet" ||
       arg == "-q" ||
@@ -425,7 +472,7 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
     i += 1
   }
   if help {
-    return { list, dry_run, repair, remove, yes, json, help, agents, }
+    return { list, dry_run, repair, remove, yes, json, help, agents, profile, }
   }
   let mode_count = (if list { 1 } else { 0 }) +
     (if dry_run { 1 } else { 0 }) +
@@ -447,16 +494,26 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
       Some(ids) => ids
       None =>
         raise SetupError(
-          "setup apply/remove requires --agents claude-code",
+          "setup apply/remove requires --agents claude-code, codex or dsh",
         )
     }
-    if selected.length() != 1 || selected[0] != "claude-code" {
+    if selected.length() != 1 {
+      raise SetupError("setup apply/remove requires exactly one agent")
+    }
+    let agent = selected[0]
+    if agent != "claude-code" && agent != "codex" && agent != "dsh" {
       raise SetupError(
-        "setup apply/remove currently supports only --agents claude-code",
+        "setup apply/remove currently supports only claude-code, codex or dsh",
       )
     }
+    if agent == "dsh" && profile is None {
+      raise SetupError("setup --agents dsh requires --profile <name>")
+    }
+    if agent != "dsh" && profile is Some(_) {
+      raise SetupError("--profile is only valid with --agents dsh")
+    }
   }
-  { list, dry_run, repair, remove, yes, json, help, agents, }
+  { list, dry_run, repair, remove, yes, json, help, agents, profile, }
 }
 
 ///|
@@ -473,10 +530,36 @@ pub fn run_setup(args : Array[String]) -> Int32 {
     return 0
   }
   if opts.repair {
-    return setup_claude_apply(opts.json)
+    let agent = setup_single_agent(opts.agents)
+    return match agent {
+      "claude-code" => setup_claude_apply(opts.json)
+      "codex" => setup_codex_apply(opts.json)
+      "dsh" =>
+        match opts.profile {
+          Some(profile) => setup_dsh_apply(profile, opts.json)
+          None => {
+            eprintln("setup: --agents dsh requires --profile <name>")
+            2
+          }
+        }
+      _ => 2
+    }
   }
   if opts.remove {
-    return setup_claude_remove(opts.json)
+    let agent = setup_single_agent(opts.agents)
+    return match agent {
+      "claude-code" => setup_claude_remove(opts.json)
+      "codex" => setup_codex_remove(opts.json)
+      "dsh" =>
+        match opts.profile {
+          Some(profile) => setup_dsh_remove(profile, opts.json)
+          None => {
+            eprintln("setup: --agents dsh requires --profile <name>")
+            2
+          }
+        }
+      _ => 2
+    }
   }
   let infos = setup_detect(opts.agents)
   if opts.list {
@@ -499,4 +582,12 @@ pub fn run_setup(args : Array[String]) -> Int32 {
   }
   eprintln("setup: unsupported mode")
   2
+}
+
+///|
+fn setup_single_agent(agents : Array[String]?) -> String {
+  match agents {
+    Some(ids) if ids.length() == 1 => ids[0]
+    _ => ""
+  }
 }

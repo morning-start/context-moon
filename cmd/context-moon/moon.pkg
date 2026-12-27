@@ -3,19 +3,19 @@ pkgtype(kind: "executable")
 supported_targets = "native"
 
 options(
-  "native-stub": ["stdio_stub.c"],
+  "native-stub": [ "stdio_stub.c" ],
 )
 
 import {
-  "moonbitlang/core/env" @env,
-  "moonbitlang/core/json" @json,
-  "moonbitlang/core/encoding/utf8" @utf8,
-  "morning-start/context-moon/core/ipc" @ipc,
-  "morning-start/context-moon/core/tools" @tools,
-  "morning-start/context-moon/daemon" @daemon,
-  "morning-start/context-moon/core/exec" @exec,
-  "moonbitlang/core/string" @string,
-  "morning-start/context-moon/core/admin" @admin,
-  "morning-start/context-moon/core/store" @store,
-  "morning-start/context-moon/core/project" @project,
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/encoding/utf8",
+  "morning-start/context-moon/core/ipc",
+  "morning-start/context-moon/core/tools",
+  "morning-start/context-moon/daemon",
+  "morning-start/context-moon/core/exec",
+  "moonbitlang/core/string",
+  "morning-start/context-moon/core/admin",
+  "morning-start/context-moon/core/store",
+  "morning-start/context-moon/core/project",
 }

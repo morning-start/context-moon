@@ -42,13 +42,15 @@ context-moon 要成为 **Context Mode 的直接替代**，而不是一个只能�
 | `<cmd> help [command]`、`-h/--help` | 帮助；`help <command>` 等价于 `<command> --help` |
 | `<cmd> -v/--version` | 打出版本号（本项目版本；如打包需要，可同时给兼容版本字段，见下） |
 | `<cmd> doctor [兼容 flags]` | 只读诊断；目标是对齐上游 `doctor` 的用途与常用 flags/退出码，具体输出格式不要求逐字相同 |
-| `<cmd> setup [兼容 flags]` | 只读探测（`--list`/`--dry-run`/`--json`/`--agents`）与 Claude Code 的 `--repair`/`--remove` 已实现；其他宿主 apply、检测并替换旧 context-mode 条目待 M5 后续 |
+| `<cmd> setup [兼容 flags]` | 只读探测（`--list`/`--dry-run`/`--json`/`--agents`）与 Claude Code、Codex、DSH 的 `--repair`/`--remove` 已实现；旧条目不自动替换，发现旧 hook/MCP 或冲突 marketplace 时要求先执行 `migrate`；Pi apply 待 M5 后续，DSH 需显式 `--profile` |
 | `<cmd> upgrade [兼容 flags]` | 升级**本项目的安装**并修复宿主接入；不下载上游 npm 包（M5） |
 
 额外命令（本项目扩展，不属于上游兼容面）：
 
 - `<cmd> daemon`：前台运行共享 daemon；
 - `<cmd> version`：打印版本（与 `--version` 等价）。
+- `<cmd> migrate --agents <claude-code|codex> [--dry-run] [--yes] [--json]` 或 `<cmd> migrate --agents dsh --profile <name> ...`：显式替换旧的 context-mode 安装；默认预览，`--yes` 才应用。它是本项目新增命令，不属于上游兼容面。
+- `<cmd> setup ... --agents dsh --profile <name> ...`：DSH 安装/移除必须指定 profile；`--profile` 是本项目新增参数。
 
 退出码遵循上游/CLI 常规约定：`0` 成功、`1` 检查/步骤失败、`2` 用法错误、`130` 被 Ctrl-C 终止；
 hook 路径的内部失败按 fail-open 返回，成功/放行不应产生非零退出码（具体以宿主协议为准）。
@@ -89,8 +91,11 @@ hook 路径的内部失败按 fail-open 返回，成功/放行不应产生非零
 - 我们的读取要能处理上游已写入的所有相关数据；我们的写入要让上游（同一 schema 基线）能读。
 - 不创建私有表/私有数据库；daemon 运行文件放在 `~/.context-mode/context-moon/`（不属于共享数据格式）。
 - 外部的 `~/.context-mode` 内容（索引、journal、统计）切换引擎后继续可用；不需要“导出/重建索引”。
-- 宿主接入配置由各自的安装/`setup` 管理：目标是在安装时检测并清理旧的 context-mode 条目，
-  指向本项目的入口，避免重复注册；不能改坏宿主其他配置。
+- 宿主接入配置由各自的安装/`setup` 管理。旧 context-mode 条目的替换是**用户显式执行**的
+  `migrate` 命令，不在安装或 `setup` 中静默进行；当前支持 Claude Code 与 Codex（各自的旧
+  marketplace/plugin、旧 hook 和已知旧 MCP 条目）。DSH 可迁移旧 `context-mode` package；旧
+  `dsh-context-enhance` provider 与 Pi 旧 package 迁移尚未实现，
+  DSH 发现旧 provider 依赖时会拒绝安装。过程中保留用户自己的条目，不能改坏宿主其他配置。
 
 **不受本项目控制的替代边界：**
 

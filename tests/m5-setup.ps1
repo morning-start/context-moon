@@ -43,6 +43,8 @@ Set-Content -Path (Join-Path $homeDir '.dsh\profiles\desktop\package.json') -Enc
 Set-Content -Path (Join-Path $homeDir '.dsh\profiles\acp\package.json') -Encoding UTF8 -Value '{"dependencies":{"context-mode":"1.0.0"}}'
 
 $env:CONTEXT_MOON_SETUP_HOME = $homeDir
+$env:DSH_HOME = Join-Path $homeDir '.dsh'
+$env:CODEX_HOME = Join-Path $homeDir '.codex'
 $before = Snapshot $homeDir
 
 Write-Output '=== setup --list ==='
@@ -88,6 +90,8 @@ Check (-not (Test-Path (Join-Path $homeDir '.claude\plugins\installed_plugins.js
 
 Write-Output '=== empty home ==='
 $env:CONTEXT_MOON_SETUP_HOME = $emptyDir
+$env:DSH_HOME = Join-Path $emptyDir '.dsh'
+$env:CODEX_HOME = Join-Path $emptyDir '.codex'
 $r = RunCapture @('setup', '--dry-run', '--json')
 $empty = $r.text | ConvertFrom-Json
 $anyDetected = @($empty.agents | Where-Object { $_.detected }).Count

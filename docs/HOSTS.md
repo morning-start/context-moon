@@ -8,7 +8,7 @@
 | 宿主 | 接入形态 | 事件/拦截来源 | 工具暴露 | 代码归属 |
 |---|---|---|---|---|
 | **Claude Code** | 原生插件包：插件清单 + hooks 配置 + MCP 配置（+ 可选 skills） | 原生 hooks：`SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse` 等；按当前宿主版本文档核实 | MCP stdio 薄桥（server 名 `context-mode`） | 本仓库宿主接入包 `hosts/claude-code/` |
-| **Codex** | 原生插件包：插件清单 + hooks + MCP 配置（+ 可选 skills） | Codex hooks（注意：部分版本要求开启 hooks feature） | MCP stdio 薄桥 | 本仓库 `hosts/codex/` |
+| **Codex** | 原生插件包：插件清单 + hooks + MCP 配置（+ 可选 skills） | Codex hooks（注意：部分版本要求开启 hooks feature） | MCP stdio 薄桥 | 本仓库 `hosts/codex/`；安装时使用统一包 `hosts/claude-code/.codex-plugin/` |
 | **Pi** | 原生扩展（TypeScript）+ 可选内置 MCP | 扩展事件：`tool_call`、`tool_result`、`session_start`、压缩/输入等（以 Pi 当前扩展 API 为准） | 优先直接 `registerTool()` → RPC；备选内置 MCP 桥 | 本仓库 `hosts/pi/`（扩展是宿主自己的运行时，不是引擎依赖） |
 | **DSH** | 两条独立路线：本仓库 `hosts/dsh/` 的 context-moon 伴生插件；以及 `dsh-context-enhance` 的 Provider 集成 | DSH 工具管线（pre/post） | 伴生插件：DSH host tools `ctx_*`；enhance：现有 Provider 工具面 | **本仓库 `hosts/dsh/`**（伴生插件）；`dsh-context-enhance` 仓库（独立路线） |
 
@@ -19,6 +19,10 @@
 - 所有工具名保持 `ctx_*`；MCP server 名为 `context-mode`。宿主实际显示的前缀（如 `mcp__...`）按宿主规则生成。
 - **替代身份**：宿主插件名/服务键/skills 名尽量沿用上游 `context-mode`，让外部已有的工具名和配置引用落到
   本实现；安装方式是本项目的宿主包。完整兼容面见 [COMPATIBILITY.md](COMPATIBILITY.md)。
+
+当前根 `.claude-plugin/marketplace.json` 的唯一插件 source 是 `hosts/claude-code/`；该目录同时包含
+`.claude-plugin/` 与 `.codex-plugin/`，所以 Claude Code 与 Codex 的本地安装都从这个统一包获取。
+`hosts/codex/` 保留独立的 Codex 宿主包供校验/测试，安装路径以统一包为准。
 
 ## 2. Canonical 事件与映射
 

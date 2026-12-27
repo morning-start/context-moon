@@ -28,10 +28,18 @@ extern "c" fn cm_sqlite_last_insert_rowid_raw(db : Int64) -> Int64 = "cm_sqlite_
 
 ///|
 #borrow(value)
-extern "c" fn cm_sqlite_bind_text_raw(st : Int64, index : Int32, value : Bytes) -> Int32 = "cm_sqlite_bind_text"
+extern "c" fn cm_sqlite_bind_text_raw(
+  st : Int64,
+  index : Int32,
+  value : Bytes,
+) -> Int32 = "cm_sqlite_bind_text"
 
 ///|
-extern "c" fn cm_sqlite_bind_int64_raw(st : Int64, index : Int32, value : Int64) -> Int32 = "cm_sqlite_bind_int64"
+extern "c" fn cm_sqlite_bind_int64_raw(
+  st : Int64,
+  index : Int32,
+  value : Int64,
+) -> Int32 = "cm_sqlite_bind_int64"
 
 ///|
 extern "c" fn cm_sqlite_step_raw(st : Int64) -> Int32 = "cm_sqlite_step"
@@ -72,14 +80,18 @@ pub struct Db {
 ///|
 pub fn Db::open(path : String) -> Db raise SqliteError {
   let handle = cm_sqlite_open_raw(@utf8.encode(path))
-  guard handle != 0 else { raise SqliteError("failed to open SQLite database: " + path) }
+  guard handle != 0 else {
+    raise SqliteError("failed to open SQLite database: " + path)
+  }
   { handle, }
 }
 
 ///|
 pub fn Db::open_readonly(path : String) -> Db raise SqliteError {
   let handle = cm_sqlite_open_readonly_raw(@utf8.encode(path))
-  guard handle != 0 else { raise SqliteError("failed to open SQLite database read-only: " + path) }
+  guard handle != 0 else {
+    raise SqliteError("failed to open SQLite database read-only: " + path)
+  }
   { handle, }
 }
 
@@ -93,7 +105,7 @@ pub fn Db::exec(self : Db, sql : String) -> Unit raise SqliteError {
 pub fn Db::prepare(self : Db, sql : String) -> Stmt raise SqliteError {
   let handle = cm_sqlite_prepare_raw(self.handle, @utf8.encode(sql))
   guard handle != 0 else { raise SqliteError(errmsg(self.handle)) }
-  { db: self, handle }
+  { db: self, handle, }
 }
 
 ///|
@@ -109,7 +121,11 @@ pub fn Db::changes(self : Db) -> Int32 {
 ///|
 pub fn Db::close(self : Db) -> Unit raise SqliteError {
   let rc = cm_sqlite_close_raw(self.handle)
-  guard rc == 0 else { raise SqliteError("failed to close SQLite database (" + rc.to_string() + ")") }
+  guard rc == 0 else {
+    raise SqliteError(
+      "failed to close SQLite database (" + rc.to_string() + ")",
+    )
+  }
 }
 
 ///|
@@ -124,13 +140,21 @@ fn assert_ok(db : Db, rc : Int32) -> Unit raise SqliteError {
 }
 
 ///|
-pub fn Stmt::bind_text(self : Stmt, index : Int32, value : String) -> Unit raise SqliteError {
+pub fn Stmt::bind_text(
+  self : Stmt,
+  index : Int32,
+  value : String,
+) -> Unit raise SqliteError {
   let rc = cm_sqlite_bind_text_raw(self.handle, index, @utf8.encode(value))
   assert_ok(self.db, rc)
 }
 
 ///|
-pub fn Stmt::bind_int(self : Stmt, index : Int32, value : Int64) -> Unit raise SqliteError {
+pub fn Stmt::bind_int(
+  self : Stmt,
+  index : Int32,
+  value : Int64,
+) -> Unit raise SqliteError {
   let rc = cm_sqlite_bind_int64_raw(self.handle, index, value)
   assert_ok(self.db, rc)
 }

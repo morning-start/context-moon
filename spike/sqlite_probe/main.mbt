@@ -18,13 +18,19 @@ fn check(condition : Bool, name : String) -> Unit {
 }
 
 ///|
-fn cell_text(stmt : @sqlite.Stmt, index : Int32) -> String raise @sqlite.SqliteError {
+fn cell_text(
+  stmt : @sqlite.Stmt,
+  index : Int32,
+) -> String raise @sqlite.SqliteError {
   let _ = stmt.step()
   stmt.column_text(index)
 }
 
 ///|
-fn cell_int(stmt : @sqlite.Stmt, index : Int32) -> Int64 raise @sqlite.SqliteError {
+fn cell_int(
+  stmt : @sqlite.Stmt,
+  index : Int32,
+) -> Int64 raise @sqlite.SqliteError {
   let _ = stmt.step()
   stmt.column_int(index)
 }
@@ -38,7 +44,9 @@ fn run(path : String) -> Unit raise @sqlite.SqliteError {
   v.finalize()
 
   // FTS5: porter + unicode61
-  db.exec("CREATE VIRTUAL TABLE docs USING fts5(title, body, tokenize='porter unicode61')")
+  db.exec(
+    "CREATE VIRTUAL TABLE docs USING fts5(title, body, tokenize='porter unicode61')",
+  )
   let ins = db.prepare("INSERT INTO docs(title, body) VALUES (?, ?)")
   ins.bind_text(1, "t1")
   ins.bind_text(2, "hello running runners")
@@ -113,9 +121,7 @@ fn run(path : String) -> Unit raise @sqlite.SqliteError {
 fn main {
   let args = @env.args()
   let path = if args.length() > 1 { args[1] } else { ":memory:" }
-  try {
-    run(path)
-  } catch {
+  run(path) catch {
     @sqlite.SqliteError(message) => fail(message)
   }
 }

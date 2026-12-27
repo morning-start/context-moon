@@ -90,9 +90,7 @@ fn insert_exec_event(
   stmt.bind_int(15, now) catch {
     @store.StoreError(m) => raise fail(m)
   }
-  let _ = stmt.step() catch {
-    @store.StoreError(m) => raise fail(m)
-  }
+  let _ = stmt.step() catch { @store.StoreError(m) => raise fail(m) }
   stmt.finalize()
 }
 
@@ -112,21 +110,10 @@ fn journal_exec(
   sandbox_bytes : Int64,
   body : String,
 ) -> Unit {
-  try {
-    insert_exec_event(
-      store,
-      session_id,
-      worktree,
-      agent,
-      tool,
-      key,
-      path,
-      is_error,
-      exit_code,
-      sandbox_bytes,
-      body,
-    )
-  } catch {
+  insert_exec_event(
+    store, session_id, worktree, agent, tool, key, path, is_error, exit_code, sandbox_bytes,
+    body,
+  ) catch {
     ToolError(_) => ()
   }
 }
@@ -501,7 +488,7 @@ fn ctx_execute(
       0L,
       text,
     )
-    return { text, is_error: false }
+    return { text, is_error: false, }
   }
   if result.status == 1 {
     let text = "Timed out after " +
@@ -520,10 +507,7 @@ fn ctx_execute(
       0L,
       text,
     )
-    return {
-      text,
-      is_error: true,
-    }
+    return { text, is_error: true, }
   }
   if result.status == 2 {
     let message = if result.error == "" {
@@ -590,7 +574,7 @@ fn ctx_execute(
       full_bytes,
       text,
     )
-    return { text, is_error }
+    return { text, is_error, }
   }
   let label = event_label
   let indexed : @index.IndexResult? = Some(
@@ -615,10 +599,7 @@ fn ctx_execute(
         full_bytes,
         text,
       )
-      return {
-        text,
-        is_error: true,
-      }
+      return { text, is_error: true, }
     }
     Some(index_result) => {
       let footer = exec_search_footer(intent, label)
@@ -666,7 +647,7 @@ fn ctx_execute(
         full_bytes,
         final_text,
       )
-      { text: final_text, is_error }
+      { text: final_text, is_error, }
     }
   }
 }
@@ -878,17 +859,8 @@ fn ctx_batch(
     }
     let final_text = cap_text(text, @exec.EXEC_OUTPUT_CAP)
     journal_exec(
-      store,
-      session_id,
-      worktree,
-      agent,
-      "ctx_batch",
-      event_key,
-      "",
-      false,
-      event_exit,
-      sandbox_bytes,
-      final_text,
+      store, session_id, worktree, agent, "ctx_batch", event_key, "", false, event_exit,
+      sandbox_bytes, final_text,
     )
     return { text: final_text, is_error: false, }
   }
@@ -905,17 +877,8 @@ fn ctx_batch(
       let text = failure_header + sections + note
       let final_text = cap_text(text, @exec.EXEC_OUTPUT_CAP)
       journal_exec(
-        store,
-        session_id,
-        worktree,
-        agent,
-        "ctx_batch",
-        event_key,
-        "",
-        true,
-        event_exit,
-        sandbox_bytes,
-        final_text,
+        store, session_id, worktree, agent, "ctx_batch", event_key, "", true, event_exit,
+        sandbox_bytes, final_text,
       )
       { text: final_text, is_error: true, }
     }
@@ -958,17 +921,8 @@ fn ctx_batch(
       let text = failure_header + parts.join("\n") + "\n" + footer
       let final_text = cap_text(text, @exec.EXEC_OUTPUT_CAP)
       journal_exec(
-        store,
-        session_id,
-        worktree,
-        agent,
-        "ctx_batch",
-        event_key,
-        "",
-        false,
-        event_exit,
-        sandbox_bytes,
-        final_text,
+        store, session_id, worktree, agent, "ctx_batch", event_key, "", false, event_exit,
+        sandbox_bytes, final_text,
       )
       { text: final_text, is_error: false, }
     }

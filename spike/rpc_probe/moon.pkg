@@ -1,8 +1,13 @@
 pkgtype(kind: "executable")
-options("native-stub": ["stub.c"])
+
+options(
+  "native-stub": [ "stub.c" ],
+)
+
 supported_targets = "native"
+
 import {
-  "morning-start/context-moon/core/ipc" @ipc,
-  "moonbitlang/core/env" @env,
-  "moonbitlang/core/encoding/utf8" @utf8,
+  "morning-start/context-moon/core/ipc",
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
 }

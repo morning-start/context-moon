@@ -1,6 +1,7 @@
 ///|
 #borrow(path, data)
 extern "c" fn cm_cli_write_file_raw(path : Bytes, data : Bytes) -> Int32 = "cm_cli_write_file"
+
 ///|
 #borrow(path)
 extern "c" fn cm_cli_delete_file_raw(path : Bytes) -> Int32 = "cm_cli_delete_file"
@@ -57,10 +58,7 @@ fn setup_claude_ok(
   }
   if result.exit_code != 0 {
     raise SetupError(
-      "claude " +
-      args.join(" ") +
-      " failed: " +
-      setup_short(result.output),
+      "claude " + args.join(" ") + " failed: " + setup_short(result.output),
     )
   }
   result.output
@@ -80,7 +78,10 @@ fn setup_plugin_present(
   cwd : String,
 ) -> Bool raise SetupError {
   let out = setup_claude_ok(
-    claude, ["plugin", "list", "--json"], config_dir, cwd,
+    claude,
+    ["plugin", "list", "--json"],
+    config_dir,
+    cwd,
   )
   let parsed = setup_parse_json(out, "claude plugin list")
   match parsed {
@@ -89,7 +90,8 @@ fn setup_plugin_present(
         match item {
           Json::Object(fields) =>
             match fields.get("id") {
-              Some(Json::String(id)) if id == "context-mode@context-mode" => return true
+              Some(Json::String(id)) if id == "context-mode@context-mode" =>
+                return true
               _ => ()
             }
           _ => ()
@@ -97,7 +99,8 @@ fn setup_plugin_present(
       }
       false
     }
-    _ => raise SetupError("claude plugin list returned an unexpected JSON shape")
+    _ =>
+      raise SetupError("claude plugin list returned an unexpected JSON shape")
   }
 }
 
@@ -108,7 +111,10 @@ fn setup_marketplace_path(
   cwd : String,
 ) -> String? raise SetupError {
   let out = setup_claude_ok(
-    claude, ["plugin", "marketplace", "list", "--json"], config_dir, cwd,
+    claude,
+    ["plugin", "marketplace", "list", "--json"],
+    config_dir,
+    cwd,
   )
   let parsed = setup_parse_json(out, "claude marketplace list")
   match parsed {
@@ -166,7 +172,7 @@ fn setup_claude_backup(config_dir : String) -> Array[SetupBackupFile] {
     } else {
       @utf8.encode("")
     }
-    out.push({ path, existed, data })
+    out.push({ path, existed, data, })
   }
   out
 }
@@ -189,7 +195,8 @@ fn setup_claude_restore(backup : Array[SetupBackupFile]) -> Bool {
 }
 
 ///|
-fn setup_report(
+fn setup_report_host(
+  host : String,
   mode : String,
   outcome : String,
   ok : Bool,
@@ -202,18 +209,20 @@ fn setup_report(
     for step in steps {
       step_json.push(Json::string(step))
     }
-    println(json_obj([
-      ("command", Json::string("setup")),
-      ("mode", Json::string(mode)),
-      ("host", Json::string("claude-code")),
-      ("ok", Json::boolean(ok)),
-      ("outcome", Json::string(outcome)),
-      ("steps", Json::array(step_json)),
-      ("error", Json::string(error)),
-    ]).stringify())
+    println(
+      json_obj([
+        ("command", Json::string("setup")),
+        ("mode", Json::string(mode)),
+        ("host", Json::string(host)),
+        ("ok", Json::boolean(ok)),
+        ("outcome", Json::string(outcome)),
+        ("steps", Json::array(step_json)),
+        ("error", Json::string(error)),
+      ]).stringify(),
+    )
   } else {
     if ok {
-      println("setup " + mode + " (" + outcome + "): claude-code")
+      println("setup " + mode + " (" + outcome + "): " + host)
     } else {
       eprintln("setup " + mode + " failed: " + error)
     }
@@ -224,11 +233,25 @@ fn setup_report(
 }
 
 ///|
+fn setup_report(
+  mode : String,
+  outcome : String,
+  ok : Bool,
+  steps : Array[String],
+  error : String,
+  as_json : Bool,
+) -> Unit {
+  setup_report_host("claude-code", mode, outcome, ok, steps, error, as_json)
+}
+
+///|
 fn setup_claude_apply(as_json : Bool) -> Int32 {
   let claude = @exec.which("claude")
   let steps : Array[String] = []
   if claude == "" {
-    setup_report("repair", "failed", false, steps, "claude not found on PATH", as_json)
+    setup_report(
+      "repair", "failed", false, steps, "claude not found on PATH", as_json,
+    )
     return 1
   }
   let config_dir = setup_claude_config_dir()
@@ -239,11 +262,25 @@ fn setup_claude_apply(as_json : Bool) -> Int32 {
     ) ==
     0 {
     setup_report(
+      "repair", "failed", false, steps, "run setup from the repository root that contains .claude-plugin/marketplace.json",
+      as_json,
+    )
+    return 1
+  }
+  let legacy_cleanup = migrate_claude_cleanup_plan(config_dir) catch {
+    SetupError(m) => {
+      setup_report("repair", "failed", false, steps, m, as_json)
+      return 1
+    }
+  }
+  if migrate_cleanup_total(legacy_cleanup) > 0 {
+    setup_report(
       "repair",
-      "failed",
+      "legacy-entries",
       false,
       steps,
-      "run setup from the repository root that contains .claude-plugin/marketplace.json",
+      "legacy context-mode hook/MCP entries found; run " +
+      "context-moon migrate --agents claude-code --yes first",
       as_json,
     )
     return 1
@@ -261,7 +298,7 @@ fn setup_claude_apply(as_json : Bool) -> Int32 {
         raise SetupError(
           "existing marketplace context-mode points to " +
           path +
-          "; refusing to replace it",
+          "; run context-moon migrate --agents claude-code --yes to replace it",
         )
       _ => ()
     }
@@ -335,7 +372,11 @@ fn setup_claude_apply(as_json : Bool) -> Int32 {
     }
   }
   setup_report("repair", outcome, ok, steps, error, as_json)
-  if ok { 0 } else { 1 }
+  if ok {
+    0
+  } else {
+    1
+  }
 }
 
 ///|
@@ -343,7 +384,9 @@ fn setup_claude_remove(as_json : Bool) -> Int32 {
   let claude = @exec.which("claude")
   let steps : Array[String] = []
   if claude == "" {
-    setup_report("remove", "failed", false, steps, "claude not found on PATH", as_json)
+    setup_report(
+      "remove", "failed", false, steps, "claude not found on PATH", as_json,
+    )
     return 1
   }
   let config_dir = setup_claude_config_dir()
@@ -408,5 +451,9 @@ fn setup_claude_remove(as_json : Bool) -> Int32 {
     }
   }
   setup_report("remove", outcome, ok, steps, error, as_json)
-  if ok { 0 } else { 1 }
+  if ok {
+    0
+  } else {
+    1
+  }
 }

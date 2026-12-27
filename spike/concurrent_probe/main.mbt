@@ -9,9 +9,15 @@ fn fail(message : String) -> Unit {
 }
 
 ///|
-fn insert_event(store : @store.Store, session : String, i : Int) -> Unit raise @store.StoreError {
+fn insert_event(
+  store : @store.Store,
+  session : String,
+  i : Int32,
+) -> Unit raise @store.StoreError {
   store.exec("BEGIN IMMEDIATE")
-  let stmt = store.prepare("INSERT INTO events(session_id, worktree, agent, kind, ok, body, turn, created_at, accessed_at) VALUES (?, 'E:/probe', 'context-moon', 'prompt', 1, ?, 0, 1, 1)")
+  let stmt = store.prepare(
+    "INSERT INTO events(session_id, worktree, agent, kind, ok, body, turn, created_at, accessed_at) VALUES (?, 'E:/probe', 'context-moon', 'prompt', 1, ?, 0, 1, 1)",
+  )
   stmt.bind_text(1, session)
   stmt.bind_text(2, "concurrent probe " + session + " " + i.to_string())
   let _ = stmt.step()
@@ -20,7 +26,11 @@ fn insert_event(store : @store.Store, session : String, i : Int) -> Unit raise @
 }
 
 ///|
-fn worker(db_path : String, session : String, count : Int) -> Unit raise @store.StoreError {
+fn worker(
+  db_path : String,
+  session : String,
+  count : Int32,
+) -> Unit raise @store.StoreError {
   let store = @store.Store::open(db_path)
   for i in 0..<count {
     insert_event(store, session, i)
@@ -39,26 +49,40 @@ fn count_events(store : @store.Store) -> Int64 raise @store.StoreError {
 }
 
 ///|
-fn reader(db_path : String, iterations : Int) -> Unit raise @store.StoreError {
+fn reader(db_path : String, iterations : Int32) -> Unit raise @store.StoreError {
   let store = @store.Store::open(db_path)
   let mut last = 0L
   let mut done = 0
   for _ in 0..<iterations {
     let n = count_events(store)
     if n < last {
-      fail("reader saw count go backwards: " + last.to_string() + " -> " + n.to_string())
+      fail(
+        "reader saw count go backwards: " +
+        last.to_string() +
+        " -> " +
+        n.to_string(),
+      )
     }
     last = n
     done += 1
   }
   store.close()
-  println("READER_OK reads=" + done.to_string() + " last_count=" + last.to_string())
+  println(
+    "READER_OK reads=" + done.to_string() + " last_count=" + last.to_string(),
+  )
 }
 
 ///|
-fn verify(db_path : String, a : String, b : String, expected_each : Int) -> Unit raise @store.StoreError {
+fn verify(
+  db_path : String,
+  a : String,
+  b : String,
+  expected_each : Int32,
+) -> Unit raise @store.StoreError {
   let store = @store.Store::open(db_path)
-  let stmt = store.prepare("SELECT count(*) FROM events WHERE session_id = ? OR session_id = ?")
+  let stmt = store.prepare(
+    "SELECT count(*) FROM events WHERE session_id = ? OR session_id = ?",
+  )
   stmt.bind_text(1, a)
   stmt.bind_text(2, b)
   let ok = stmt.step()
@@ -93,20 +117,30 @@ fn main {
         println("INIT_OK")
       }
       "worker" => {
-        if args.length() < 5 { fail("worker <db> <session> <count>") }
-        let n : Int = @string.parse_int(args[4]) catch { _ => -1 }
-        if n < 0 { fail("bad count") }
+        if args.length() < 5 {
+          fail("worker <db> <session> <count>")
+        }
+        let n : Int32 = @string.parse_int(args[4]) catch { _ => -1 }
+        if n < 0 {
+          fail("bad count")
+        }
         worker(db_path, args[3], n)
       }
       "reader" => {
-        let n : Int = @string.parse_int(args[3]) catch { _ => -1 }
-        if n < 0 { fail("bad iterations") }
+        let n : Int32 = @string.parse_int(args[3]) catch { _ => -1 }
+        if n < 0 {
+          fail("bad iterations")
+        }
         reader(db_path, n)
       }
       "verify" => {
-        if args.length() < 6 { fail("verify <db> <sessionA> <sessionB> <expectedEach>") }
-        let n : Int = @string.parse_int(args[5]) catch { _ => -1 }
-        if n < 0 { fail("bad expected") }
+        if args.length() < 6 {
+          fail("verify <db> <sessionA> <sessionB> <expectedEach>")
+        }
+        let n : Int32 = @string.parse_int(args[5]) catch { _ => -1 }
+        if n < 0 {
+          fail("bad expected")
+        }
         verify(db_path, args[3], args[4], n)
       }
       _ => fail("unknown mode " + mode)

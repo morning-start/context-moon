@@ -30,7 +30,7 @@
 | 13 | [M3-HOOKS.md](M3-HOOKS.md) | M3 第一段：Claude Code/Codex/Pi/DSH 伴生插件 hooks 与事件适配、限制与下一步 |
 | 14 | [OFFICIAL-TESTS.md](OFFICIAL-TESTS.md) | 官方 2.2.25 测试对照：已复刻行为、已修复差异与尚未覆盖项 |
 | 15 | [M4-FINDINGS.md](M4-FINDINGS.md) | M4 执行工具：已实现范围、验收证据、限制与未完成项 |
-| 16 | [M5-FINDINGS.md](M5-FINDINGS.md) | M5 setup：只读探测与 Claude Code apply/rollback、证据、限制与下一步 |
+| 16 | [M5-FINDINGS.md](M5-FINDINGS.md) | M5 setup：只读探测、Claude Code/Codex/DSH apply/remove、Claude Code/Codex 显式迁移、证据与限制 |
 
 只想快速找回约定时，先看本页「已定结论」和 [CONTRACTS.md](CONTRACTS.md)。
 

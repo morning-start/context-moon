@@ -1,8 +1,10 @@
 pkgtype(kind: "executable")
+
 supported_targets = "native"
+
 import {
-  "morning-start/context-moon/core/tools" @tools,
-  "morning-start/context-moon/core/store" @store,
-  "moonbitlang/core/json" @json,
-  "moonbitlang/core/env" @env,
+  "morning-start/context-moon/core/tools",
+  "morning-start/context-moon/core/store",
+  "moonbitlang/core/json",
+  "moonbitlang/core/env",
 }

@@ -16,7 +16,17 @@ fn main {
   }
   if args.length() > 1 {
     match args[1] {
-      "daemon" | "server" | "mcp" | "hook" | "doctor" | "setup" | "tool" | "tools" | "__exec-worker" | "__exec-reaper" => {
+      "daemon"
+      | "server"
+      | "mcp"
+      | "hook"
+      | "doctor"
+      | "setup"
+      | "migrate"
+      | "tool"
+      | "tools"
+      | "__exec-worker"
+      | "__exec-reaper" => {
         let code = run_extra(args)
         if code != 0 {
           exit(code)

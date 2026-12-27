@@ -1,10 +1,13 @@
 ///|
 extern "c" fn cm_cli_read_line_raw() -> Bytes = "cm_cli_read_line"
+
 ///|
 extern "c" fn cm_cli_stdin_is_tty_raw() -> Int32 = "cm_cli_stdin_is_tty"
+
 ///|
 #borrow(path)
 extern "c" fn cm_cli_file_exists_raw(path : Bytes) -> Int32 = "cm_cli_file_exists"
+
 ///|
 #borrow(data)
 extern "c" fn cm_cli_write_stdout_raw(data : Bytes) = "cm_cli_write_stdout"
@@ -22,7 +25,11 @@ pub fn stdin_is_tty() -> Bool {
 ///|
 fn read_stdin_line() -> String? {
   let bytes = cm_cli_read_line_raw()
-  if bytes.length() == 0 { None } else { Some(@utf8.decode_lossy(bytes)) }
+  if bytes.length() == 0 {
+    None
+  } else {
+    Some(@utf8.decode_lossy(bytes))
+  }
 }
 
 ///|
@@ -54,9 +61,7 @@ fn opt_string(map : Map[String, Json], key : String) -> String? {
 ///|
 fn connect_daemon(args : Array[String]) -> @ipc.Conn raise RpcError {
   let names = @ipc.names()
-  let first : @ipc.Conn? = try {
-    Some(@ipc.connect(names.pipe, timeout_ms=250))
-  } catch {
+  let first : @ipc.Conn? = Some(@ipc.connect(names.pipe, timeout_ms=250)) catch {
     @ipc.IpcError(_) => None
   }
   match first {
@@ -72,13 +77,23 @@ fn connect_daemon(args : Array[String]) -> @ipc.Conn raise RpcError {
           @ipc.IpcError(_) => false
         }
       }
-      @ipc.connect(names.pipe, timeout_ms=5000) catch { @ipc.IpcError(m) => raise RpcError(m) }
+      @ipc.connect(names.pipe, timeout_ms=5000) catch {
+        @ipc.IpcError(m) => raise RpcError(m)
+      }
     }
   }
 }
 
 ///|
-fn rpc_call(args : Array[String], op : String, host : String, session_id : String, project_root : String, cwd : String, payload : Json) -> Json raise RpcError {
+fn rpc_call(
+  args : Array[String],
+  op : String,
+  host : String,
+  session_id : String,
+  project_root : String,
+  cwd : String,
+  payload : Json,
+) -> Json raise RpcError {
   let conn = connect_daemon(args)
   let request = json_obj([
     ("v", Json::number(1.0)),
@@ -94,17 +109,36 @@ fn rpc_call(args : Array[String], op : String, host : String, session_id : Strin
     @ipc.write_line(conn, request)
     @ipc.read_line(conn)
   } catch {
-    @ipc.IpcError(m) => { @ipc.close(conn); raise RpcError(m) }
+    @ipc.IpcError(m) => {
+      @ipc.close(conn)
+      raise RpcError(m)
+    }
   }
   @ipc.close(conn)
-  let line = match response_text { Some(l) => l; None => raise RpcError("daemon closed the connection without a response") }
-  let parsed = @json.parse(line) catch { _ => raise RpcError("invalid JSON from daemon") }
-  let map = match parsed { Json::Object(m) => m; _ => raise RpcError("invalid response from daemon") }
+  let line = match response_text {
+    Some(l) => l
+    None => raise RpcError("daemon closed the connection without a response")
+  }
+  let parsed = @json.parse(line) catch {
+    _ => raise RpcError("invalid JSON from daemon")
+  }
+  let map = match parsed {
+    Json::Object(m) => m
+    _ => raise RpcError("invalid response from daemon")
+  }
   match map.get("ok") {
-    Some(Json::True) => match map.get("result") { Some(r) => r; None => Json::null() }
+    Some(Json::True) =>
+      match map.get("result") {
+        Some(r) => r
+        None => Json::null()
+      }
     _ => {
       let message = match map.get("error") {
-        Some(Json::Object(em)) => match opt_string(em, "message") { Some(m) => m; None => "daemon error" }
+        Some(Json::Object(em)) =>
+          match opt_string(em, "message") {
+            Some(m) => m
+            None => "daemon error"
+          }
         _ => "daemon error"
       }
       raise RpcError(message)
@@ -114,7 +148,10 @@ fn rpc_call(args : Array[String], op : String, host : String, session_id : Strin
 
 ///|
 fn current_dir() -> String {
-  match @env.current_dir() { Some(d) => d; None => "." }
+  match @env.current_dir() {
+    Some(d) => d
+    None => "."
+  }
 }
 
 ///|
@@ -144,7 +181,13 @@ fn rpc_error_json(id : Json, code : Int32, message : String) -> Json {
   json_obj([
     ("jsonrpc", Json::string("2.0")),
     ("id", id),
-    ("error", json_obj([("code", Json::number(code.to_double())), ("message", Json::string(message))])),
+    (
+      "error",
+      json_obj([
+        ("code", Json::number(code.to_double())),
+        ("message", Json::string(message)),
+      ]),
+    ),
   ])
 }
 
@@ -154,61 +197,159 @@ fn run_mcp(args : Array[String]) -> Int32 {
   let session_id = mcp_session()
   let cwd = current_dir()
   while true {
-    let line = match read_stdin_line() { Some(l) => l; None => break }
-    if line == "" { continue }
-    let parsed = @json.parse(line) catch { _ => { write_stdout(rpc_error_json(Json::null(), -32700, "parse error").stringify()); continue } }
-    let map = match parsed { Json::Object(m) => m; _ => { write_stdout(rpc_error_json(Json::null(), -32600, "invalid request").stringify()); continue } }
-    let id = match map.get("id") { Some(v) => v; None => Json::null() }
-    let meth = match opt_string(map, "method") { Some(m) => m; None => "" }
-    let params = match map.get("params") { Some(Json::Object(m)) => m; _ => Map::from_array([]) }
-    if meth == "notifications/initialized" || id is Json::Null { continue }
+    let line = match read_stdin_line() {
+      Some(l) => l
+      None => break
+    }
+    if line == "" {
+      continue
+    }
+    let parsed = @json.parse(line) catch {
+      _ => {
+        write_stdout(
+          rpc_error_json(Json::null(), -32700, "parse error").stringify(),
+        )
+        continue
+      }
+    }
+    let map = match parsed {
+      Json::Object(m) => m
+      _ => {
+        write_stdout(
+          rpc_error_json(Json::null(), -32600, "invalid request").stringify(),
+        )
+        continue
+      }
+    }
+    let id = match map.get("id") {
+      Some(v) => v
+      None => Json::null()
+    }
+    let meth = match opt_string(map, "method") {
+      Some(m) => m
+      None => ""
+    }
+    let params = match map.get("params") {
+      Some(Json::Object(m)) => m
+      _ => Map::from_array([])
+    }
+    if meth == "notifications/initialized" || id is Json::Null {
+      continue
+    }
     let response = match meth {
-      "initialize" => json_obj([
-        ("jsonrpc", Json::string("2.0")),
-        ("id", id),
-        ("result", json_obj([
-          ("protocolVersion", Json::string("2024-11-05")),
-          ("capabilities", json_obj([("tools", json_obj([]))])),
-          ("serverInfo", json_obj([("name", Json::string("context-mode")), ("version", Json::string("0.1.0"))])),
-        ])),
-      ])
-      "ping" => json_obj([("jsonrpc", Json::string("2.0")), ("id", id), ("result", json_obj([]))])
-      "tools/list" => json_obj([
-        ("jsonrpc", Json::string("2.0")),
-        ("id", id),
-        ("result", json_obj([("tools", Json::array(@tools.list_tools()))])),
-      ])
+      "initialize" =>
+        json_obj([
+          ("jsonrpc", Json::string("2.0")),
+          ("id", id),
+          (
+            "result",
+            json_obj([
+              ("protocolVersion", Json::string("2024-11-05")),
+              ("capabilities", json_obj([("tools", json_obj([]))])),
+              (
+                "serverInfo",
+                json_obj([
+                  ("name", Json::string("context-mode")),
+                  ("version", Json::string("0.1.0")),
+                ]),
+              ),
+            ]),
+          ),
+        ])
+      "ping" =>
+        json_obj([
+          ("jsonrpc", Json::string("2.0")),
+          ("id", id),
+          ("result", json_obj([])),
+        ])
+      "tools/list" =>
+        json_obj([
+          ("jsonrpc", Json::string("2.0")),
+          ("id", id),
+          ("result", json_obj([("tools", Json::array(@tools.list_tools()))])),
+        ])
       "tools/call" => {
-        let name = match opt_string(params, "name") { Some(n) => n; None => "" }
-        let arguments = match params.get("arguments") { Some(a) => a; None => json_obj([]) }
-        let payload = json_obj([("name", Json::string(name)), ("arguments", arguments)])
-        let tool_outcome : (Json?, String) = try {
-          (Some(rpc_call(args, "tool.call", host, session_id, cwd, cwd, payload)), "")
-        } catch {
+        let name = match opt_string(params, "name") {
+          Some(n) => n
+          None => ""
+        }
+        let arguments = match params.get("arguments") {
+          Some(a) => a
+          None => json_obj([])
+        }
+        let payload = json_obj([
+          ("name", Json::string(name)),
+          ("arguments", arguments),
+        ])
+        let tool_outcome : (Json?, String) = (
+          Some(rpc_call(args, "tool.call", host, session_id, cwd, cwd, payload)),
+          "",
+        ) catch {
           RpcError(m) => (None, m)
         }
         match tool_outcome {
           (Some(result), _) => {
-            let result_map = match result { Json::Object(m) => m; _ => Map::from_array([]) }
-            let text = match opt_string(result_map, "text") { Some(t) => t; None => "" }
-            let is_error = match result_map.get("isError") { Some(Json::True) => true; _ => false }
+            let result_map = match result {
+              Json::Object(m) => m
+              _ => Map::from_array([])
+            }
+            let text = match opt_string(result_map, "text") {
+              Some(t) => t
+              None => ""
+            }
+            let is_error = match result_map.get("isError") {
+              Some(Json::True) => true
+              _ => false
+            }
             json_obj([
               ("jsonrpc", Json::string("2.0")),
               ("id", id),
-              ("result", json_obj([
-                ("content", Json::array([json_obj([("type", Json::string("text")), ("text", Json::string(text))])])),
-                ("isError", Json::boolean(is_error)),
-              ])),
+              (
+                "result",
+                json_obj([
+                  (
+                    "content",
+                    Json::array([
+                      json_obj([
+                        ("type", Json::string("text")),
+                        ("text", Json::string(text)),
+                      ]),
+                    ]),
+                  ),
+                  ("isError", Json::boolean(is_error)),
+                ]),
+              ),
             ])
           }
-          (None, message) => json_obj([
-            ("jsonrpc", Json::string("2.0")),
-            ("id", id),
-            ("result", json_obj([
-              ("content", Json::array([json_obj([("type", Json::string("text")), ("text", Json::string(if message == "" { "daemon unavailable" } else { message }))])])),
-              ("isError", Json::boolean(true)),
-            ])),
-          ])
+          (None, message) =>
+            json_obj([
+              ("jsonrpc", Json::string("2.0")),
+              ("id", id),
+              (
+                "result",
+                json_obj([
+                  (
+                    "content",
+                    Json::array([
+                      json_obj([
+                        ("type", Json::string("text")),
+                        (
+                          "text",
+                          Json::string(
+                            if message == "" {
+                              "daemon unavailable"
+                            } else {
+                              message
+                            },
+                          ),
+                        ),
+                      ]),
+                    ]),
+                  ),
+                  ("isError", Json::boolean(true)),
+                ]),
+              ),
+            ])
         }
       }
       _ => rpc_error_json(id, -32601, "method not found: " + meth)
@@ -225,32 +366,61 @@ fn run_doctor(args : Array[String]) -> Int32 {
   } else if args.length() == 2 {
     current_dir()
   } else {
-    println("usage: context-moon doctor [--cwd <dir>]");
+    println("usage: context-moon doctor [--cwd <dir>]")
     return 2
   }
-  let project = @project.resolve(cwd) catch { @project.ProjectError(m) => { println("doctor: cannot resolve project: " + m); return 1 } }
-  let db_path = @daemon.data_root() + "/projects/" + project.project_key + "/context.db"
+  let project = @project.resolve(cwd) catch {
+    @project.ProjectError(m) => {
+      println("doctor: cannot resolve project: " + m)
+      return 1
+    }
+  }
+  let db_path = @daemon.data_root() +
+    "/projects/" +
+    project.project_key +
+    "/context.db"
   if cm_cli_file_exists_raw(@utf8.encode(db_path)) == 0 {
     println("doctor: database not found: " + db_path)
     return 1
   }
-  let store = @store.Store::open_readonly(db_path) catch { @store.StoreError(m) => { println("doctor: " + m); return 1 } }
-  let report = @admin.doctor(store) catch {
-    @admin.AdminError(m) => {
-      store.close() catch { @store.StoreError(_) => () }
+  let store = @store.Store::open_readonly(db_path) catch {
+    @store.StoreError(m) => {
       println("doctor: " + m)
       return 1
     }
   }
-  store.close() catch { @store.StoreError(m) => { println("doctor: " + m); return 1 } }
+  let report = @admin.doctor(store) catch {
+    @admin.AdminError(m) => {
+      store.close() catch {
+        @store.StoreError(_) => ()
+      }
+      println("doctor: " + m)
+      return 1
+    }
+  }
+  store.close() catch {
+    @store.StoreError(m) => {
+      println("doctor: " + m)
+      return 1
+    }
+  }
   println(report)
-  if report.contains("result = OK") { 0 } else { 1 }
+  if report.contains("result = OK") {
+    0
+  } else {
+    1
+  }
 }
 
 ///|
 fn run_exec_worker(_args : Array[String]) -> Int32 {
-  let line = match read_stdin_line() { Some(l) => l; None => "" }
-  if line == "" { return 2 }
+  let line = match read_stdin_line() {
+    Some(l) => l
+    None => ""
+  }
+  if line == "" {
+    return 2
+  }
   let response = @daemon.handle_request_inline(line)
   write_stdout(response)
   0
@@ -258,7 +428,9 @@ fn run_exec_worker(_args : Array[String]) -> Int32 {
 
 ///|
 fn run_exec_reaper(args : Array[String]) -> Int32 {
-  if args.length() < 4 { return 2 }
+  if args.length() < 4 {
+    return 2
+  }
   let pid = @string.parse_int(args[2]) catch { _ => return 2 }
   @exec.reap_and_remove(pid, args[3])
   0
@@ -266,7 +438,9 @@ fn run_exec_reaper(args : Array[String]) -> Int32 {
 
 ///|
 pub fn run_extra(args : Array[String]) -> Int32 {
-  if args.length() <= 1 { return -1 }
+  if args.length() <= 1 {
+    return -1
+  }
   match args[1] {
     "daemon" => @daemon.run()
     "server" | "mcp" => run_mcp(args)
@@ -277,6 +451,7 @@ pub fn run_extra(args : Array[String]) -> Int32 {
     "__exec-reaper" => run_exec_reaper(args)
     "doctor" => run_doctor(args)
     "setup" => run_setup(args)
+    "migrate" => run_migrate(args)
     _ => -1
   }
 }

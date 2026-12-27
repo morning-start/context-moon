@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "context-mode": {
+      "command": "context-moon",
+      "args": [
+        "mcp",
+        "--agent",
+        "codex"
+      ],
+      "cwd": "."
+    }
+  }
+}

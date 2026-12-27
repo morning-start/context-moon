@@ -100,7 +100,9 @@ context-moon version            # 本项目扩展：等价 --version
 - `mcp`/`server`/bare-pipe：只负责 MCP 协议与 RPC 转发，不实现独立业务逻辑；工具实现只有一份。
   接受 `--agent` 但不要因未知/非一等 agent 拒绝启动通用 MCP server。
 - `doctor`/`setup`/`upgrade`：保留上游同名入口和常用 flags；`doctor` 只读；`setup` 配置/修复本项目的宿主接入，
-  并检测/替换旧的 context-mode 宿主条目；`upgrade` 升级**本项目**安装。
+  但**不静默替换**旧的 context-mode 宿主条目；`upgrade` 升级**本项目**安装。
+  当前 setup apply/remove 支持 `claude-code`、`codex` 和 `dsh`（DSH 必须带 `--profile`）；旧条目只能由
+  用户显式执行新增的 `migrate` 命令处理（当前 `claude-code`/`codex`/`dsh`；DSH 需 `--profile`）。
   退出码遵循 `0` 成功、`1` 失败、`2` 用法错误、`130` 中断。
 - `daemon`：前台运行共享实例（便于调试）；默认自动拉起由入口命令完成。
 - 允许后续增加子命令，但不能改变已有名字与语义；新增参数必须向后兼容，且不能破坏 `context-mode` 兼容调用。

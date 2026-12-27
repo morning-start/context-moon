@@ -4,7 +4,7 @@
 **每用户一个共享实例**，同时支持 **`context-moon` 与 `context-mode`** 两个调用名，
 沿用 `~/.context-mode` 数据、工具面与外部调用方式，并接入 Claude Code、Codex、Pi 与 DSH。
 
-> **状态（2026-12-27）**：核心引擎、M1/M2、Claude/Codex/Pi/DSH 的 hooks 主链路已实现并通过本地 gate；DSH 伴生插件已在隔离的真实 DSH 沙盒中加载并暴露 8 个 `ctx_*` 工具，其中 6 个在沙盒内实际调用。M4 的 `ctx_execute`/`ctx_batch` 已实现并通过 `tests/m4-exec.ps1`，执行已隔离到短命 worker，daemon 在长执行期间仍可服务其他请求。`setup` 已提供只读的 `--list`/`--dry-run`/`--json`/`--agents` 宿主探测（`tests/m5-setup.ps1`），并实现 Claude Code 的 `--repair`/`--remove`（`tests/m5-setup-apply.ps1`）；Claude Code 已隔离验证 `--plugin-dir` 加载、本地 marketplace 安装/卸载及 MCP `Connected`。仍未完成：其他宿主 setup apply、旧条目替换、`ctx_upgrade`/`upgrade` 与打包发布（M5）、真实 Claude/Codex/Pi 用户 profile 安装与完整模型回合；POSIX 执行路径未实测。当前实现 8 个工具，`ctx_upgrade` 尚未实现。
+> **状态（2026-12-27）**：核心引擎、M1/M2、Claude/Codex/Pi/DSH 的 hooks 主链路已实现并通过本地 gate；DSH 伴生插件已在隔离的真实 DSH 沙盒中加载并暴露 8 个 `ctx_*` 工具，其中 6 个在沙盒内实际调用。M4 的 `ctx_execute`/`ctx_batch` 已实现并通过 `tests/m4-exec.ps1`，执行已隔离到短命 worker，daemon 在长执行期间仍可服务其他请求。`setup` 已提供只读的 `--list`/`--dry-run`/`--json`/`--agents` 宿主探测（`tests/m5-setup.ps1`）；Claude Code 的 `--repair`/`--remove`（`tests/m5-setup-apply.ps1`）、Codex 的 `--repair`/`--remove` 与旧条目迁移（`tests/m5-codex-setup.ps1`）、DSH 按 `--profile` 的 `--repair`/`--remove` 与旧 `context-mode` package 迁移（`tests/m5-dsh-setup.ps1`）已实现。Claude Code/Codex/DSH 的旧 context-mode 条目由专用 `migrate --agents ... [--yes]` 显式替换；`setup` 不会自动迁移。Claude Code 已隔离验证 `--plugin-dir` 加载、本地 marketplace 安装/卸载及 MCP `Connected`；Codex 已隔离验证统一包的 plugin/marketplace/MCP 注册。仍未完成：Pi setup apply/旧条目迁移、DSH 外部 provider 迁移、`ctx_upgrade`/`upgrade` 与打包发布（M5）、真实 Claude/Codex/Pi 用户 profile 安装与完整模型回合；POSIX 执行路径未实测。当前实现 8 个工具，`ctx_upgrade` 尚未实现。
 
 ## 性能对比
 

@@ -7,6 +7,9 @@ const claudeHooks = read('hosts/claude-code/hooks/hooks.json');
 const codexPlugin = read('hosts/codex/.codex-plugin/plugin.json');
 const codexHooks = read('hosts/codex/.codex-plugin/hooks.json');
 const codexMcp = read('hosts/codex/.codex-plugin/mcp.json');
+const unifiedCodexPlugin = read('hosts/claude-code/.codex-plugin/plugin.json');
+const unifiedCodexHooks = read('hosts/claude-code/.codex-plugin/hooks.json');
+const unifiedCodexMcp = read('hosts/claude-code/.codex-plugin/mcp.json');
 check(claudePlugin.name === 'context-mode' && claudePlugin.mcpServers['context-mode'].command === 'context-moon', 'claude plugin manifest');
 check(claudePlugin.mcpServers['context-mode'].args.join(' ') === 'mcp --agent claude-code', 'claude mcp args');
 check(claudeHooks.hooks.SessionStart.length === 1 && claudeHooks.hooks.PreToolUse.length === 1 && claudeHooks.hooks.PostToolUse.length === 1 && claudeHooks.hooks.UserPromptSubmit.length === 1 && claudeHooks.hooks.PostToolUseFailure.length === 1, 'claude hook events');
@@ -18,5 +21,7 @@ check(codexMcp.mcpServers['context-mode'].command === 'context-moon' && codexMcp
 const codexCmds = Object.values(codexHooks.hooks).flatMap(allCommands);
 check(codexCmds.every(c => c === 'context-moon hook --agent codex'), 'codex hook commands');
 check(Object.keys(codexHooks.hooks).sort().join(',') === 'PostToolUse,PreToolUse,SessionStart,UserPromptSubmit', 'codex hook events');
+check(unifiedCodexPlugin.name === codexPlugin.name && unifiedCodexPlugin.mcpServers === codexPlugin.mcpServers, 'unified Codex plugin manifest matches standalone package');
+check(JSON.stringify(unifiedCodexHooks) === JSON.stringify(codexHooks) && JSON.stringify(unifiedCodexMcp) === JSON.stringify(codexMcp), 'unified Codex hooks and MCP match standalone package');
 if (bad) process.exit(1);
 console.log('HOST_CONFIG_OK');

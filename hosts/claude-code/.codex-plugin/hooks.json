@@ -1,0 +1,50 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|shell|PowerShell|apply_patch|Read|read_file|mcp__.*)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "context-moon hook --agent codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|shell|PowerShell|apply_patch|Read|read_file|mcp__.*)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "context-moon hook --agent codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "context-moon hook --agent codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "context-moon hook --agent codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
