@@ -1,7 +1,9 @@
 # Linux 测试
 
-> 状态（2026-12-27）：Linux x86_64 已用本地 WSL 与 GitHub Actions（在 Docker 镜像中）验证；
-> 本地 Docker 镜像构建还受本机到 MoonBit 下载源的速率限制。macOS 未实测，npm 仍只发布
+> 状态（2026-12-27）：Linux x86_64 已用本地 WSL、本地 Docker 镜像与 GitHub Actions
+> （在 Docker 镜像中）验证。本地 Docker 受本机网络限制，使用
+> `--build-arg BASE_IMAGE=python:3.12-slim` 与缓存的 MoonBit 安装包跑通 30 个单元测试
+> 和 57 项 smoke 检查；CI 验证默认的 Ubuntu 24.04 镜像。macOS 未实测，npm 仍只发布
 > Windows x64 预览。Linux 验证在独立 `test` 分支进行，不改变 `master` 的发布状态。
 
 ## 范围
@@ -47,6 +49,10 @@ bash tests/linux/run-docker.sh
 Dockerfile 默认为 Ubuntu 24.04。镜像按 `apt-get update`、依赖组、MoonBit 下载、
 MoonBit 安装和工具链验证拆成独立层，便于失败后复用缓存。若本地已有其他可用基础镜像，
 可以只用 `--build-arg BASE_IMAGE=<镜像>` 覆盖基础镜像，不改测试逻辑。
+
+Windows 上请使用 Git Bash 运行该脚本；如果 `bash` 指向没有 Docker 的 WSL，命令会报
+`docker: command not found`。`tests/linux` 下的 shell、Python 与 Dockerfile 已在
+`.gitattributes` 中固定为 LF，避免 Windows checkout 的 CRLF 破坏容器内脚本。
 
 ## Docker 与 Windows 代理
 

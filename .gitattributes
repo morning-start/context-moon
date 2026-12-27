@@ -2,3 +2,9 @@
 
 # Git hooks are run by sh and must keep LF line endings on Windows too.
 .githooks/* text eol=lf
+
+# Linux test entry points and container inputs run in Linux tools even when the
+# checkout is on Windows; keep them LF so local Docker matches CI.
+tests/linux/*.sh text eol=lf
+tests/linux/*.py text eol=lf
+tests/linux/Dockerfile text eol=lf
