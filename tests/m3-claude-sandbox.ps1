@@ -50,8 +50,19 @@ try {
     Check ($LASTEXITCODE -eq 0 -and $out -match 'context-mode 0\.1\.0' -and $out -match 'Source: context-mode@inline' -and $out -match 'Hooks \(5\)' -and $out -match 'MCP servers \(1\)') 'local plugin loads for one session and exposes its inventory'
 
     Write-Output '=== plugin MCP registration ==='
+    $cfg = Join-Path $tmp '.claude.json'
+    if (-not (Test-Path -LiteralPath $cfg)) { Set-Content -Path $cfg -Value '{}' -Encoding UTF8 }
+    $cfgObj = Get-Content -LiteralPath $cfg -Raw | ConvertFrom-Json
+    $projectKey = $project.Replace('\', '/')
+    $projects = if ($cfgObj.PSObject.Properties.Name -contains 'projects') { $cfgObj.projects } else { [pscustomobject]@{} }
+    $projects | Add-Member -NotePropertyName $projectKey -NotePropertyValue ([pscustomobject]@{ hasTrustDialogAccepted = $true }) -Force
+    $cfgObj | Add-Member -NotePropertyName projects -NotePropertyValue $projects -Force
+    $cfgObj | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $cfg -Encoding UTF8
+    $exeDir = Join-Path $root '_build\native\debug\build\cmd\context-moon'
+    Check (Test-Path -LiteralPath (Join-Path $exeDir 'context-moon.exe')) 'context-moon binary is built for MCP health'
+    $env:Path = $exeDir + [IO.Path]::PathSeparator + $env:Path
     $out = (& $claude --plugin-dir $plugin mcp list 2>&1 | Out-String).Trim()
-    Check ($LASTEXITCODE -eq 0 -and $out -match 'plugin:context-mode:context-mode' -and $out -match 'context-moon mcp --agent claude-code') 'plugin MCP server is registered as plugin:context-mode:context-mode'
+    Check ($LASTEXITCODE -eq 0 -and $out -match 'plugin:context-mode:context-mode' -and $out -match 'context-moon mcp --agent claude-code' -and $out -match 'Connected' -and $out -notmatch 'Not checked') 'plugin MCP server is registered and connects in the isolated environment'
 
     Write-Output '=== plugin-dir is not installed ==='
     $raw = (& $claude plugin list --json 2>$null | Out-String).Trim()
