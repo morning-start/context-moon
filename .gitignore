@@ -7,3 +7,4 @@ target
 .mooncakes/
 .moonagent/
 graphify-out/
+*.tgz

@@ -10,12 +10,12 @@ version = "0.1.0"
 
 readme = "README.mbt.md"
 
-repository = ""
+repository = "https://github.com/morning-start/context-moon"
 
 license = "Apache-2.0"
 
-keywords = [ ]
+keywords = ["context-mode", "claude-code", "codex", "dsh", "moonbit"]
 
 preferred_target = "native"
 
-description = ""
+description = "MoonBit-native Context Mode replacement for Claude Code, Codex, and DSH."
