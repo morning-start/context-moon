@@ -20,7 +20,7 @@ $env:CONTEXT_MOON_IDLE_MS = '1800000'
 
 Write-Output '=== tools/list ==='
 $listOut = (& $exe tools --agent dsh 2>$null | Out-String)
-Check ($listOut -match 'ctx_index' -and $listOut -match 'ctx_search' -and $listOut -match 'ctx_resume' -and $listOut -match 'ctx_stats' -and $listOut -match 'ctx_purge' -and $listOut -match 'ctx_doctor') 'tool bridge lists all 6 ctx_* tools'
+Check ($listOut -match 'ctx_index' -and $listOut -match 'ctx_search' -and $listOut -match 'ctx_resume' -and $listOut -match 'ctx_stats' -and $listOut -match 'ctx_purge' -and $listOut -match 'ctx_doctor' -and $listOut -match 'ctx_upgrade') 'tool bridge lists all 9 ctx_* tools'
 
 Write-Output '=== index/search/scope ==='
 $idx = Tool 'ctx_index' 'tool-session-a' (@{ content = 'm3tooltoken shared probe content'; source = 'tool-probe-a' } | ConvertTo-Json -Compress)

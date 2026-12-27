@@ -1,7 +1,7 @@
 # context-moon 文档
 
-> **状态（2026-12-26）：M0–M2 已完成，M3 主链路与 DSH 沙盒验证通过，M4 执行工具已实现基础版并通过本地 gate。**
-> `setup` 已实现只读探测与 Claude Code 的 apply/remove；其他宿主 apply、`ctx_upgrade`/`upgrade` 与打包发布（M5）、daemon 对其他长操作的通用并发化与 POSIX 执行路径实测仍未完成；
+> **状态（2026-12-27）：M0–M2 已完成，M3 主链路与 DSH 沙盒验证通过，M4 执行工具已实现基础版并通过本地 gate。**
+> `setup`/`migrate`/`upgrade`、`ctx_upgrade` 与 Claude Code/Codex/DSH 宿主安装已实现；Pi apply/迁移、DSH provider 迁移、打包发布（M5）、daemon 对其他长操作的通用并发化与 POSIX 执行路径实测仍未完成；
 > 进度与未完成项以 [IMPLEMENTATION.md](IMPLEMENTATION.md) 和 [M4-FINDINGS.md](M4-FINDINGS.md) 为准。
 
 ## 一句话目标

@@ -8,6 +8,8 @@ pub fn run_migrate(Array[String]) -> Int32
 
 pub fn run_setup(Array[String]) -> Int32
 
+pub fn run_upgrade(Array[String]) -> Int32
+
 pub fn stdin_is_tty() -> Bool
 
 // Errors

@@ -41,7 +41,7 @@ if (-not (Test-Path $env:DSH_PROBE_OUT)) { Fail 'sandbox probe produced no outpu
 $records = Get-Content $env:DSH_PROBE_OUT | ForEach-Object { $_ | ConvertFrom-Json }
 $ctxRecord = $records | Where-Object { $_.event -eq 'agent/pre-step' } | Select-Object -First 1
 if (-not $ctxRecord) { $ctxRecord = $records | Where-Object { $_.event -eq 'session/created' } | Select-Object -First 1 }
-$expected = @('ctx_execute','ctx_batch','ctx_index','ctx_search','ctx_resume','ctx_stats','ctx_purge','ctx_doctor')
+$expected = @('ctx_execute','ctx_batch','ctx_index','ctx_search','ctx_resume','ctx_stats','ctx_doctor','ctx_upgrade','ctx_purge')
 $have = @($ctxRecord.ctxNames)
 Check (($expected | Where-Object { $_ -notin $have }).Count -eq 0) 'sandbox DSH sees all ctx_* tools'
 $pre = ($records | Where-Object { $_.event -eq 'pre-probe' } | Select-Object -First 1).results | Select-Object -First 1

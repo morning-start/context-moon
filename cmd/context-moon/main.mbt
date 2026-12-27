@@ -23,6 +23,7 @@ fn main {
       | "doctor"
       | "setup"
       | "migrate"
+      | "upgrade"
       | "tool"
       | "tools"
       | "__exec-worker"

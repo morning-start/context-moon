@@ -1,6 +1,6 @@
 # 实施与验收
 
-> 状态（2026-12-27）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 进行中（setup 只读探测、Claude Code/Codex/DSH apply/remove、Claude Code/Codex/DSH 旧 `context-mode` 条目显式迁移已实现；Pi apply/迁移、DSH provider 迁移、upgrade 未实现）。
+> 状态（2026-12-27）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 进行中（setup/migrate/upgrade、ctx_upgrade、setup --print 与 Claude Code/Codex/DSH 宿主安装已实现；Pi apply/迁移、DSH provider 迁移与打包发布未实现）。
 > 本文件是给后续实现会话的工作地图；实现时可以调整顺序，但必须先改文档再改代码。
 
 ## 1. 开工前检查
@@ -112,7 +112,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 ### M3 — 宿主接入
 
 - [~] **DSH 伴生插件**（本仓库 `hosts/dsh/`）：独立 DSH bundle；工具面 + pre/post hooks；不依赖 enhance。
-      — 部分完成：bundle/manifest/locale/icon + 8 个 `ctx_*` 工具（M4 新增 `ctx_execute`/`ctx_batch`）+ pre/post hooks；`tests/m3-dsh.ps1` 的 mock DSH harness 与 `tests/m3-dsh-sandbox.ps1` 的隔离 DSH_HOME/headless 真加载均通过；沙盒里可见 8 个工具，实际调用 6 个（`ctx_execute`/`ctx_batch` 由 `tests/m4-exec.ps1` 覆盖）；未安装进当前用户 profile、未做含模型凭据的完整回合。
+      — 部分完成：bundle/manifest/locale/icon + 9 个 `ctx_*` 工具（含 `ctx_execute`/`ctx_batch`/`ctx_upgrade`）+ pre/post hooks；`tests/m3-dsh.ps1` 的 mock DSH harness 与 `tests/m3-dsh-sandbox.ps1` 的隔离 DSH_HOME/headless 真加载均通过；沙盒里可见 9 个工具，实际调用 6 个（`ctx_execute`/`ctx_batch`/`ctx_upgrade` 由 `tests/m4-exec.ps1`/`tests/m5-upgrade.ps1` 覆盖）；未安装进当前用户 profile、未做含模型凭据的完整回合。
 - [ ] **DSH Provider**（`dsh-context-enhance` 仓库，独立路线）：Provider/工具管线改为调本机 RPC；不再每会话 npx 上游 MCP；
       保持 Provider ID/MCP server 键/工具名 `context-mode`/`ctx_*` 不变；覆盖 pre/post、session、压缩提示；
       与 forge 的压缩/注入共存有测试或明确约束。
@@ -151,7 +151,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 
 - [~] 运维/升级兼容：`setup`/`upgrade` CLI 的同名入口与常用 flags/退出码；`ctx_upgrade` 工具；
       安装器检测/替换旧 context-mode 宿主条目，处理与上游二进制的命名冲突，不静默覆盖。
-      — `setup --list`/`--dry-run`/`--json`/`--agents` 与只读宿主探测已实现并通过 `tests/m5-setup.ps1`；Claude Code 的 `--repair`/`--remove`（含幂等与失败回滚）已实现并通过 `tests/m5-setup-apply.ps1`；Claude Code 旧条目替换改为仅由显式 `migrate --agents claude-code [--yes]` 执行，并通过 `tests/m5-migrate.ps1`；Codex 的 `--repair`/`--remove` 与旧条目迁移已实现并通过 `tests/m5-codex-setup.ps1`（统一包 `hosts/claude-code/.codex-plugin`）；DSH 的 `--repair`/`--remove`（必须 `--profile`）与旧 `context-mode` package 迁移已实现并通过 `tests/m5-dsh-setup.ps1`；`setup` 发现旧条目会拒绝并提示先迁移。Pi 的 apply/旧条目迁移、DSH 外部 provider 迁移、`upgrade`、`ctx_upgrade` 尚未实现。见 [M5-FINDINGS.md](M5-FINDINGS.md)。
+      — `setup --list`/`--dry-run`/`--json`/`--agents`、`--print` 与只读宿主探测已实现并通过 `tests/m5-setup.ps1`/`tests/m5-upgrade.ps1`；Claude Code 的 `--repair`/`--remove`（含幂等与失败回滚）已实现并通过 `tests/m5-setup-apply.ps1`；Claude Code 旧条目替换改为仅由显式 `migrate --agents claude-code [--yes]` 执行，并通过 `tests/m5-migrate.ps1`；Codex 的 `--repair`/`--remove` 与旧条目迁移已实现并通过 `tests/m5-codex-setup.ps1`（统一包 `hosts/claude-code/.codex-plugin`）；DSH 的 `--repair`/`--remove`（必须 `--profile`）与旧 `context-mode` package 迁移已实现并通过 `tests/m5-dsh-setup.ps1`；`setup` 发现旧条目会拒绝并提示先迁移。`upgrade` 从本地源刷新 Claude/Codex/DSH 安装，`ctx_upgrade` 兼容工具也已实现并通过 `tests/m5-upgrade.ps1`。Pi 的 apply/旧条目迁移、DSH 外部 provider 迁移与打包发布尚未实现。见 [M5-FINDINGS.md](M5-FINDINGS.md)。
 - [ ] 发布物同时提供 `context-moon` 与 `context-mode` 两个入口；`context-mode` 兼容名通过 bare-pipe、
       `server`/`hook` 的上游调用样例验收。
 - [ ] 发布/分发策略：native 制品为主；如提供 npm/launcher/shim，记录其 bin 名字与消费者如何切换到本项目；

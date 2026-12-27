@@ -183,6 +183,26 @@ const TOOL_SPECS = [
     safe: true,
   },
   {
+    name: "ctx_doctor",
+    description: "Run read-only diagnostics for the shared context database (schema, integrity, FTS5, tables).",
+    parameters: NO_PARAMS,
+    safe: true,
+  },
+  {
+    name: "ctx_upgrade",
+    description: "Upgrade or uninstall this project's host installation. mode defaults to upgrade; confirmDelete also removes project data when uninstalling.",
+    parameters: {
+      type: "object",
+      properties: {
+        mode: { type: "string", enum: ["upgrade", "uninstall"], description: "Upgrade (default) or uninstall." },
+        confirmDelete: { type: "boolean", description: "With mode uninstall, also delete stored project data." },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+    safe: false,
+  },
+  {
     name: "ctx_purge",
     description: "Delete stored context data for the current session, a source label, or the whole project. This is destructive.",
     parameters: {
@@ -196,12 +216,6 @@ const TOOL_SPECS = [
       additionalProperties: false,
     },
     safe: false,
-  },
-  {
-    name: "ctx_doctor",
-    description: "Run read-only diagnostics for the shared context database (schema, integrity, FTS5, tables).",
-    parameters: NO_PARAMS,
-    safe: true,
   },
 ];
 

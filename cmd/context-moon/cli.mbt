@@ -72,6 +72,7 @@ fn help_text() -> String {
     "  version           print the version and exit",
     "  setup             read-only host detection (see setup --help)",
     "  migrate           explicitly replace an old context-mode install (see migrate --help)",
+    "  upgrade           refresh this project's host install from local source (see upgrade --help)",
     "",
     "options:",
     "  -h, --help        show this help and exit",

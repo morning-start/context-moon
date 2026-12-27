@@ -190,6 +190,35 @@ pub fn list_tools() -> Array[Json] {
       [],
     ),
     tool_obj(
+      "ctx_doctor",
+      "Read-only diagnostics for the shared database (schema, integrity, FTS5, tables).",
+      [],
+      [],
+    ),
+    tool_obj(
+      "ctx_upgrade",
+      "Upgrade or uninstall this project's host installation. mode defaults to upgrade; confirmDelete also removes project data when uninstalling.",
+      [
+        (
+          "mode",
+          Json::object(
+            Map::from_array([
+              ("type", Json::string("string")),
+              (
+                "enum",
+                Json::array([Json::string("upgrade"), Json::string("uninstall")]),
+              ),
+              ("description", Json::string("upgrade (default) or uninstall")),
+            ]),
+          ),
+        ),
+        prop(
+          "confirmDelete", "boolean", "with mode uninstall, also delete stored project data",
+        ),
+      ],
+      [],
+    ),
+    tool_obj(
       "ctx_purge",
       "Delete stored data for the current session, a source label, or the whole project.",
       [
@@ -197,12 +226,6 @@ pub fn list_tools() -> Array[Json] {
         prop("source", "string", "source label to purge"),
         prop("project", "boolean", "true to purge the whole project"),
       ],
-      [],
-    ),
-    tool_obj(
-      "ctx_doctor",
-      "Read-only diagnostics for the shared database (schema, integrity, FTS5, tables).",
-      [],
       [],
     ),
   ]
@@ -646,6 +669,7 @@ pub fn call_at(
     "ctx_stats" => ctx_stats(store, session_id, args)
     "ctx_purge" => ctx_purge(store, session_id, args)
     "ctx_doctor" => ctx_doctor(store, args)
+    "ctx_upgrade" => ctx_upgrade(store, worktree, agent, args)
     _ => raise fail("unknown tool: " + name)
   }
 }

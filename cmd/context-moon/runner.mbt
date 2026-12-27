@@ -452,6 +452,7 @@ pub fn run_extra(args : Array[String]) -> Int32 {
     "doctor" => run_doctor(args)
     "setup" => run_setup(args)
     "migrate" => run_migrate(args)
+    "upgrade" => run_upgrade(args)
     _ => -1
   }
 }

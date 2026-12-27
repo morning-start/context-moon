@@ -6,8 +6,8 @@ register an enhance provider, does not read enhance configuration, and does not 
 
 ## What it does
 
-- Registers the available `ctx_*` tools directly on DSH's tool registry: `ctx_index`, `ctx_search`,
-  `ctx_resume`, `ctx_stats`, `ctx_purge`, `ctx_doctor`.
+- Registers the available `ctx_*` tools directly on DSH's tool registry: `ctx_execute`, `ctx_batch`,
+  `ctx_index`, `ctx_search`, `ctx_resume`, `ctx_stats`, `ctx_doctor`, `ctx_upgrade`, `ctx_purge`.
 - Hooks `tools/pre-execute`: an unbounded read of a file larger than 16 KB is denied before dispatch.
   The read classification and 16 KB threshold live in the shared context-moon engine, not in this plugin.
 - Hooks `tools/post-execute`: large text tool results are indexed by `context-moon hook` and replaced
@@ -32,7 +32,7 @@ installer for the current profile. The bundle patch inserts only one row: `conte
 ## Sandbox test
 
 `tests/m3-dsh-sandbox.ps1` starts an isolated DSH home + shipped `headless` profile (under `_build`),
-installs this bundle and a probe, and verifies activation, the 6 `ctx_*` tools, the pre/post hooks,
+installs this bundle and a probe, and verifies activation, the 9 `ctx_*` tools, the pre/post hooks,
 and `ctx_search`. It never modifies the user's DSH profile and uses no model credentials.
 
 ## Behavior and limits
@@ -42,6 +42,7 @@ and `ctx_search`. It never modifies the user's DSH profile and uses no model cre
 - Tool calls fail with a clear error when the DSH Agent/session or working directory is unavailable.
 - The plugin spawns the native binary per hook/tool call; it does not include the engine or a Node
   database implementation.
-- `ctx_execute`, `ctx_batch`, and `ctx_upgrade` are not registered until those engine tools exist.
+- `ctx_execute`, `ctx_batch`, and `ctx_upgrade` bridge to the same native tool registry as the other
+  hosts; the DSH sandbox gate currently exercises six of the nine tools directly.
 - Only tool hooks are implemented in this first version; user-prompt/session lifecycle integration is
   deliberately left out until needed.

@@ -50,6 +50,7 @@ priv struct SetupOptions {
   help : Bool
   agents : Array[String]?
   profile : String?
+  print_agent : String?
 }
 
 ///|
@@ -380,8 +381,8 @@ fn setup_usage() -> String {
     "", "Read-only host detection:", "  --list        list the first-class hosts and whether each is detected",
     "  --dry-run     scan host config files and report context-moon/context-mode entries",
     "  --json        emit machine-readable JSON", "  --agents <ids> claude-code, codex, pi, dsh (comma-separated)",
-    "  --profile <name> target DSH profile (required for DSH apply/remove)", "",
-    "Apply/remove (run from the repository root):", "  --repair      install the local plugin/bundle for the selected agent",
+    "  --profile <name> target DSH profile (required for DSH apply/remove)", "  --print <id>  print manual setup for one agent; change nothing",
+    "", "Apply/remove (run from the repository root):", "  --repair      install the local plugin/bundle for the selected agent",
     "  --remove      remove the local plugin/bundle for the selected agent", "  --yes         confirm apply/remove (required in this build)",
     "", "Claude Code and Codex use the local marketplace/plugin route; DSH installs the",
     "local @context-moon/dsh-plugin bundle into an existing --profile. Pi remains read-only.",
@@ -399,6 +400,7 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
   let mut help = false
   let mut agents : Array[String]? = None
   let mut profile : String? = None
+  let mut print_agent : String? = None
   let mut i = 2
   while i < args.length() {
     let arg = args[i]
@@ -451,6 +453,22 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
         )
       }
       profile = Some(name)
+    } else if arg == "--print" {
+      if i + 1 >= args.length() {
+        raise SetupError("--print requires an agent id")
+      }
+      i += 1
+      let id = args[i].trim().to_owned()
+      if !setup_known_ids().contains(id) {
+        raise SetupError("unknown agent: " + id)
+      }
+      print_agent = Some(id)
+    } else if arg.has_prefix("--print=") {
+      let id = arg.substring(start=8).trim().to_owned()
+      if !setup_known_ids().contains(id) {
+        raise SetupError("unknown agent: " + id)
+      }
+      print_agent = Some(id)
     } else if arg.has_prefix("--profile=") {
       let name = arg.substring(start=10).trim().to_owned()
       if !setup_valid_profile_name(name) {
@@ -472,19 +490,51 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
     i += 1
   }
   if help {
-    return { list, dry_run, repair, remove, yes, json, help, agents, profile, }
+    return {
+      list,
+      dry_run,
+      repair,
+      remove,
+      yes,
+      json,
+      help,
+      agents,
+      profile,
+      print_agent,
+    }
   }
   let mode_count = (if list { 1 } else { 0 }) +
     (if dry_run { 1 } else { 0 }) +
     (if repair { 1 } else { 0 }) +
-    (if remove { 1 } else { 0 })
+    (if remove { 1 } else { 0 }) +
+    (if print_agent is Some(_) { 1 } else { 0 })
   if mode_count > 1 {
     raise SetupError(
-      "choose exactly one of --list, --dry-run, --repair or --remove",
+      "choose exactly one of --list, --dry-run, --repair, --remove or --print",
     )
   }
   if mode_count == 0 {
-    raise SetupError("use --list, --dry-run, --repair or --remove")
+    raise SetupError("use --list, --dry-run, --repair, --remove or --print")
+  }
+  if print_agent is Some(id) {
+    if agents is Some(_) {
+      raise SetupError("--print cannot be used with --agents")
+    }
+    if profile is Some(_) && id != "dsh" {
+      raise SetupError("--profile is only valid with --print dsh")
+    }
+    return {
+      list,
+      dry_run,
+      repair,
+      remove,
+      yes,
+      json,
+      help,
+      agents,
+      profile,
+      print_agent,
+    }
   }
   if repair || remove {
     if !yes {
@@ -513,7 +563,18 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
       raise SetupError("--profile is only valid with --agents dsh")
     }
   }
-  { list, dry_run, repair, remove, yes, json, help, agents, profile, }
+  {
+    list,
+    dry_run,
+    repair,
+    remove,
+    yes,
+    json,
+    help,
+    agents,
+    profile,
+    print_agent,
+  }
 }
 
 ///|
@@ -528,6 +589,9 @@ pub fn run_setup(args : Array[String]) -> Int32 {
   if opts.help {
     println(setup_usage())
     return 0
+  }
+  if opts.print_agent is Some(agent) {
+    return setup_print_manual(agent, opts.profile, opts.json)
   }
   if opts.repair {
     let agent = setup_single_agent(opts.agents)

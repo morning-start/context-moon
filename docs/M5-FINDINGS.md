@@ -1,6 +1,6 @@
-# M5 安装/升级：只读探测、宿主 apply/remove 与显式迁移
+# M5 安装/升级：只读探测、宿主 apply/remove、显式迁移与升级
 
-> 日期：2026-12-27。范围：`setup --list`/`--dry-run`/`--json`/`--agents` 的只读探测；Claude Code/Codex 的 `--repair`/`--remove`；DSH 按 `--profile` 的 bundle 安装/移除；以及仅由用户显式执行的 `migrate` 旧条目替换（Claude Code/Codex 全量已知条目，DSH 的旧 `context-mode` package）。`upgrade`/`ctx_upgrade` 尚未实现，Pi 仍只支持只读探测。
+> 日期：2026-12-27。范围：`setup --list`/`--dry-run`/`--json`/`--agents`/`--print`；Claude Code/Codex 的 `--repair`/`--remove`；DSH 按 `--profile` 的 bundle 安装/移除；仅由用户显式执行的 `migrate` 旧条目替换；`upgrade` 从本地源刷新安装；`ctx_upgrade` 工具的升级/卸载与数据删除。Pi 仍只支持只读探测。
 
 ## 1. 已落地
 
@@ -10,14 +10,18 @@
 | `cmd/context-moon/setup_apply.mbt` | Claude Code apply/remove：调用本机 `claude` CLI、marketplace/plugin 状态检查、失败回滚、配置备份/恢复；带 host 的 JSON/文本报告 |
 | `cmd/context-moon/setup_other.mbt` | Codex apply/remove/旧条目清理；DSH profile bundle apply/remove；通用备份恢复、`.cmd` 调用包装 |
 | `cmd/context-moon/migrate.mbt` | 显式迁移：Claude Code/Codex 旧 marketplace/plugin、旧 hook 与旧 MCP 条目；DSH 旧 `context-mode` package；预览/替换/校验 |
+| `cmd/context-moon/setup_print.mbt` | `setup --print <id>` 手动步骤生成：Claude/Codex/DSH/Pi 的本机命令与 JSON steps；只读 |
+| `cmd/context-moon/upgrade.mbt` | `upgrade` CLI：从当前本地源安装/更新 Claude/Codex/DSH 宿主接入；JSON/human 报告、dry-run、失败回滚；不下载 npm 包 |
+| `core/tools/upgrade_tool.mbt` | `ctx_upgrade` 工具：调用本机 `context-moon upgrade`/`setup --remove`，输出升级/卸载表；`mode=uninstall` 时支持 `confirmDelete` 清除项目数据 |
 | `cmd/context-moon/stdio_stub.c` | 读取文本、列出目录、写/删除备份文件的跨平台 CLI stub |
-| `cmd/context-moon/main.mbt`、`runner.mbt`、`cli.mbt` | 分发 `setup`/`migrate`；help 增加 setup/migrate 入口 |
+| `cmd/context-moon/main.mbt`、`runner.mbt`、`cli.mbt` | 分发 `setup`/`migrate`/`upgrade`；help 增加相应入口 |
 | `hosts/claude-code/.codex-plugin/` | 统一安装包中的 Codex manifest/hooks/MCP；根 `.claude-plugin/marketplace.json` 的 source 因此同时支持 Claude Code 与 Codex |
 | `tests/m5-setup.ps1` | fixture home 下的 list/dry-run/filter/错误/只读不变检查 → `M5_SETUP_OK` |
 | `tests/m5-setup-apply.ps1` | 临时 `CLAUDE_CONFIG_DIR` 下 repair/幂等/remove/失败回滚/参数校验 → `M5_SETUP_APPLY_OK` |
 | `tests/m5-migrate.ps1` | 隔离 `CLAUDE_CONFIG_DIR` 下 preview/guard/旧 hook+MCP 清理/旧 marketplace 替换/幂等/真实配置不变 → `M5_MIGRATE_OK` |
 | `tests/m5-codex-setup.ps1` | 隔离 `CODEX_HOME` 下 Codex 手动旧条目迁移、旧 marketplace/plugin 迁移、repair/remove 幂等、真实配置不变 → `M5_CODEX_SETUP_OK` |
 | `tests/m5-dsh-setup.ps1` | 隔离 `DSH_HOME` 下 DSH profile 安装/移除、bundle 组合、旧 package 迁移、provider guard、真实 profile 不变 → `M5_DSH_SETUP_OK` |
+| `tests/m5-upgrade.ps1` | `setup --print` 四宿主/冲突/只读；隔离 home 下 `upgrade` 安装与再次更新 Claude/Codex/DSH；`ctx_upgrade` 工具升级、卸载、确认删除项目数据 → `M5_UPGRADE_OK` |
 
 ## 2. 探测与 apply 约定
 
@@ -67,7 +71,25 @@
 - 写入前备份配置；成功后回读 plugin/marketplace 并再次扫描确认旧条目已清空。结果包含 `preview`、`migrated`、`already-migrated`、`no-legacy`、`rolled-back`。
 - DSH 的 `dsh-context-enhance` Provider 路线不由 `migrate` 改写；`setup` 会拒绝含旧 DSH provider 的 profile。Pi 的旧 package 迁移尚未支持。
 
-## 4. Gate 与证据
+## 4. 升级、工具与手动步骤
+
+- `upgrade [--agents <ids>] [--profile <name>] [--dry-run] [--yes] [--json]`：
+  - 升级**本项目在当前本地源的宿主安装**，不下载 npm 包；`--tag` 被接受但不触发下载，输出中明确标记。
+  - 从 cwd 及其祖先、`CONTEXT_MOON_ROOT`、`CONTEXT_MOON_BIN`/`CONTEXT_MODE_BIN`、PATH 上的二进制路径逐级查找含 `.claude-plugin/marketplace.json` 的仓库根，因此从其他工作目录调用也可用。
+  - 默认自动选择已探测到的 Claude Code/Codex；DSH 必须显式 `--agents dsh --profile <name>` 或单独传 `--profile`；Pi 不支持自动 apply。
+  - Claude Code：已有本仓库 marketplace/plugin 时调用 `claude plugin update`；未安装时安装；旧的 `context-mode` marketplace 或旧 hook/MCP 条目会以 `legacy-entries` 拒绝，要求先执行显式 `migrate`。
+  - Codex：通过 `codex plugin add` 再次注册以刷新已安装插件；旧条目/旧 marketplace/非本仓库 source 拒绝；回读 source、marketplace 与 MCP。
+  - DSH：通过 `dsh plugin --profile <name> add <repo>/hosts/dsh` 刷新 bundle；旧 `context-mode` package 与 provider 路线拒绝。
+  - 首次应用前备份相关宿主配置；失败时回滚本次新建的 plugin/marketplace/bundle 并恢复备份。`--dry-run` 不写入宿主配置。
+  - `--json` 输出 `{command, version, dryRun, ok, outcome, tag, agents[], error}`，每个 agent 含 `id/ok/outcome/steps/error`。
+- `ctx_upgrade` 输入为 `{mode?: "upgrade"|"uninstall", confirmDelete?: boolean}`；未知字段拒绝。
+  - 默认 `mode=upgrade`：调用本机 `context-moon upgrade --agents <当前 agent> --yes --json`，返回 `Area/Before/After` 表与 `restart needed`。
+  - `mode=uninstall`：调用 `context-moon setup --remove --agents <当前 agent> --yes --json`；未指定 `confirmDelete` 时保留项目数据，指定 `true` 时清除当前项目数据。
+  - 二进制通过 `CONTEXT_MOON_BIN`/`CONTEXT_MODE_BIN` 或 PATH 查找；DSH 需要 `CONTEXT_MOON_DSH_PROFILE`/`DSH_PROFILE`。
+- `setup --print <id>`：只读生成 Claude Code/Codex/DSH/Pi 的手动安装命令与校验命令；`--json` 返回 `{command:"setup", print:{agent, steps, verify}}`。`--print` 与 `--list`/`--remove`/`--repair`/`--dry-run`/`--agents` 冲突。
+- 工具面现在共 9 个，顺序对齐上游：`ctx_execute`、`ctx_batch`、`ctx_index`、`ctx_search`、`ctx_resume`、`ctx_stats`、`ctx_doctor`、`ctx_upgrade`、`ctx_purge`；DSH 伴生插件也注册这 9 个。
+
+## 5. Gate 与证据
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-setup.ps1         # M5_SETUP_OK
@@ -75,6 +97,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-setup-apply.ps1   #
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-migrate.ps1       # M5_MIGRATE_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-codex-setup.ps1   # M5_CODEX_SETUP_OK
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-dsh-setup.ps1     # M5_DSH_SETUP_OK
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-upgrade.ps1       # M5_UPGRADE_OK
 ```
 
 2026-12-27 本地结果：
@@ -83,14 +106,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-dsh-setup.ps1     #
 - Codex CLI 0.180.0：`m5-codex-setup.ps1` 通过，覆盖手动旧 MCP table 与 hooks 清理、旧插件/marketplace 版本替换、统一包 `.codex-plugin` 安装、`codex mcp list` 的 `--agent codex`、repair/remove 幂等、真实 `~/.codex` 关键配置 hash 不变。
 - DSH CLI 0.3.0-rc.5：`m5-dsh-setup.ps1` 通过，覆盖隔离 profile 创建、`dsh plugin add/remove` 安装/移除、bundle 组合、旧 `context-mode` package 迁移、provider guard、缺失 profile 保护、真实 DSH profile 未创建。
 - Pi CLI 在本机不存在：未执行真实安装；仅有既有 mock harness（`tests/m3-pi.ps1`）和 `setup` 只读探测。
+- `m5-upgrade.ps1` 通过：隔离环境下的 `setup --print`、Claude/Codex/DSH 升级安装/再次刷新、无 `--yes`/缺 `--profile`/Pi guard，以及 `ctx_upgrade` 工具（升级、卸载保留数据、确认删除、非法 mode）。
 
-## 5. 限制 / 下一步
+## 6. 限制 / 下一步
 
-- `upgrade` CLI、`ctx_upgrade` 工具和 `setup --print` 尚未实现。
+- `upgrade` 只刷新当前本地源，不会从网络下载或替换二进制本身；真正的发布升级需要先完成打包/分发策略。
+- `setup`/`migrate`/`setup --print` 仍假定从包含本仓库插件的目录运行；`upgrade`/`ctx_upgrade` 会按 cwd、环境变量和 PATH 上的二进制路径查找源根，但打包发行后的正式目录布局仍待设计。DSH 的 profile 目前需由环境变量提供。
 - Pi 的 `setup --repair/--remove`、旧 package 迁移尚未实现。后续需在装有 `pi` 的环境里用 `PI_CODING_AGENT_DIR` 指向临时目录执行 `pi install`/`pi remove`，并验证 `settings.json` 的 packages 与扩展加载；本机缺失 `pi`，未执行。
 - DSH 仅支持伴生 bundle 与旧 `context-mode` package 迁移；`dsh-context-enhance` Provider 路线的迁移尚未实现，setup/migrate 会拒绝旧 provider 依赖，需要人工停用/移除。DSH profile 必须预先存在。
 - Codex 插件 hook 的信任状态未由 setup 写入；Codex 可能要求用户通过 `/hooks` 或重启后信任插件 hooks。现有 gate 验证 plugin、marketplace、MCP 注册，不包含完整模型回合或 hook 实际触发。
-- apply/migrate 假定从包含 `.claude-plugin/marketplace.json` 的仓库根运行；打包发行后如何定位插件目录仍需解决。Codex 本地 marketplace 仍依赖 Git 仓库（上游行为）。
+- apply/migrate/setup --print 假定从包含 `.claude-plugin/marketplace.json` 的仓库根运行；upgrade/ctx_upgrade 已支持源根查找，但打包发行后如何定位插件目录仍需解决。Codex 本地 marketplace 仍依赖 Git 仓库（上游行为）。
 - 只读探测只做文本标记，不解析 JSON/TOML/YAML；同一文件同时包含 `context-mode` 与 `context-moon` 时只报 `mentionsContextMode`，不精确判定旧条目。`migrate` 的清理只针对上述已知结构；项目级 MCP、内联 TOML、自定义包装脚本和未知旧条目不会被改写，需人工检查。
 - `migrate` 预览会调用宿主 CLI 读取状态；首次运行时 Claude/Codex 可能初始化自己的配置元数据。迁移回滚后旧 plugin/marketplace 缓存不保证自动恢复。
 - 真实用户 profile 的安装/升级与完整模型回合仍未执行；现有验证都在隔离 `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/`DSH_HOME` 中进行。

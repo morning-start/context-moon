@@ -49,7 +49,7 @@ moon test --target native                                               # 30/30
 - background 在 Windows 上由独立的 `__exec-reaper` 进程在子进程退出后清理临时脚本（不依赖发起调用的 worker 存活）；非 Windows 仍可能残留临时脚本。background 的 stdout/stderr 被丢弃。
 - pre-tool 与上游 2.2.25 的黑盒行为对齐：只对无范围整读 `Read`/`read_file` 且文件 >16384B 拒绝；上游 hook 对 Bash/PowerShell 的 shell 命令不返回拦截（probe 结果为空），因此不额外增加 shell 预检。
 - 单次输出采集上限为 16 MiB，超过时明确标注截断，而不是无限采集。
-- `ctx_upgrade`、`setup`/`upgrade`、URL 索引（目前明确报不支持）、更多运行时探测、完整官方沙盒边界与真实宿主端到端仍未完成（M5 及后续）。
+- 本切片完成时 `ctx_upgrade`、`setup`/`upgrade` 尚未实现；这些现已在 M5 落地，见 [M5-FINDINGS.md](M5-FINDINGS.md)。URL 索引（目前明确报不支持）、更多运行时探测、完整官方沙盒边界与真实宿主端到端仍未完成。
 
 ## 5. 下一步建议
 

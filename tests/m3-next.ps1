@@ -30,7 +30,7 @@ foreach ($gate in $gates) {
 }
 
 Write-Output '=== tool-name cross-check ==='
-$expected = @('ctx_execute','ctx_batch','ctx_index','ctx_search','ctx_resume','ctx_stats','ctx_purge','ctx_doctor')
+$expected = @('ctx_execute','ctx_batch','ctx_index','ctx_search','ctx_resume','ctx_stats','ctx_doctor','ctx_upgrade','ctx_purge')
 $toolsText = Get-Content -Raw (Join-Path $root 'core\tools\tools.mbt')
 $sandboxText = Get-Content -Raw (Join-Path $root 'tests\m3-dsh-sandbox.ps1')
 $missingCore = @($expected | Where-Object { -not $toolsText.Contains('"' + $_ + '"') })

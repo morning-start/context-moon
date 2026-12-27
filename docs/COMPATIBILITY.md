@@ -42,8 +42,8 @@ context-moon 要成为 **Context Mode 的直接替代**，而不是一个只能�
 | `<cmd> help [command]`、`-h/--help` | 帮助；`help <command>` 等价于 `<command> --help` |
 | `<cmd> -v/--version` | 打出版本号（本项目版本；如打包需要，可同时给兼容版本字段，见下） |
 | `<cmd> doctor [兼容 flags]` | 只读诊断；目标是对齐上游 `doctor` 的用途与常用 flags/退出码，具体输出格式不要求逐字相同 |
-| `<cmd> setup [兼容 flags]` | 只读探测（`--list`/`--dry-run`/`--json`/`--agents`）与 Claude Code、Codex、DSH 的 `--repair`/`--remove` 已实现；旧条目不自动替换，发现旧 hook/MCP 或冲突 marketplace 时要求先执行 `migrate`；Pi apply 待 M5 后续，DSH 需显式 `--profile` |
-| `<cmd> upgrade [兼容 flags]` | 升级**本项目的安装**并修复宿主接入；不下载上游 npm 包（M5） |
+| `<cmd> setup [兼容 flags]` | 只读探测（`--list`/`--dry-run`/`--json`/`--agents`）、`--print` 与 Claude Code、Codex、DSH 的 `--repair`/`--remove` 已实现；旧条目不自动替换，发现旧 hook/MCP 或冲突 marketplace 时要求先执行 `migrate`；Pi apply 待 M5 后续，DSH 需显式 `--profile` |
+| `<cmd> upgrade [兼容 flags]` | 从**当前本地源**刷新本项目在 Claude Code/Codex/DSH 的宿主安装；不下载上游 npm 包，也不替换旧 context-mode 条目；接受 `--tag` 但不下载 |
 
 额外命令（本项目扩展，不属于上游兼容面）：
 
@@ -71,7 +71,8 @@ hook 路径的内部失败按 fail-open 返回，成功/放行不应产生非零
   `ctx_execute`、`ctx_batch`、`ctx_index`、`ctx_search`、`ctx_resume`、`ctx_stats`、`ctx_doctor`、
   `ctx_upgrade`、`ctx_purge`。
 - `ctx_upgrade` 是兼容工具：调用时作用于本项目安装（升级/卸载/修复），不是去执行上游的 npm 升级流程；
-  其输入（如 `mode?`、`confirmDelete?`）与基本语义对齐上游。具体实现阶段见 [IMPLEMENTATION.md](IMPLEMENTATION.md) M5。
+  其输入（如 `mode?`、`confirmDelete?`）与基本语义对齐上游。升级/卸载通过本项目 CLI 完成；DSH 需要
+  `CONTEXT_MOON_DSH_PROFILE` 或 `DSH_PROFILE` 指明 profile。见 [IMPLEMENTATION.md](IMPLEMENTATION.md) M5。
 - 对外不重命名工具；新增可选字段可以，删除/改义已有字段不行。未知输入字段仍应拒绝。
 - 宿主插件身份在宿主允许的范围内沿用上游：
   - 插件名/服务键使用 `context-mode`；
