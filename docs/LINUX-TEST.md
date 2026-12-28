@@ -2,14 +2,14 @@
 
 > 状态（2026-12-28）：Linux x86_64 已在本地 Docker 镜像中验证：32 个 native 单元测试、
 > C surface ratchet 和 57 项 smoke 检查全部通过；GitHub Actions 使用默认的 Ubuntu 24.04
-> 镜像。macOS 未实测，npm 仍只发布 Windows x64 预览。Linux 验证在独立 `test` 分支进行，
-> 不改变 `master` 的发布状态。
+> 镜像。macOS 未实测，npm 仍只发布 Windows x64 预览。Linux 验证先在独立 `test` 分支
+> 完成，并已并入 `master`；不会自动改变 npm 的 Windows 预览发布范围。
 
 ## 范围
 
 测试入口是 `tests/linux/run.sh`，容器镜像由 `tests/linux/Dockerfile` 构建，
-GitHub Actions 工作流是 `.github/workflows/linux-test.yml`。工作流只在 `test` 分支的
-push、指向 `test` 的 pull request 或手动 `workflow_dispatch` 时运行。
+GitHub Actions 工作流是 `.github/workflows/linux-test.yml`。工作流在 `test`/`master`
+分支的 push、指向这两个分支的 pull request 或手动 `workflow_dispatch` 时运行。
 
 Linux 测试包括：
 
