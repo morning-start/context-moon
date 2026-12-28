@@ -1,12 +1,4 @@
 ///|
-#borrow(path)
-extern "c" fn cm_cli_read_file_raw(path : Bytes) -> Bytes = "cm_cli_read_file"
-
-///|
-#borrow(path)
-extern "c" fn cm_cli_list_dir_raw(path : Bytes) -> Bytes = "cm_cli_list_dir"
-
-///|
 pub suberror SetupError {
   SetupError(String)
 }
@@ -111,12 +103,9 @@ fn setup_known_ids() -> Array[String] {
 }
 
 ///|
-fn setup_list_dir(path : String) -> Array[String] {
+async fn setup_list_dir(path : String) -> Array[String] noraise {
   let out : Array[String] = []
-  for
-    line in @utf8.decode_lossy(cm_cli_list_dir_raw(@utf8.encode(path))).split(
-      "\n",
-    ) {
+  for line in list_dir(path) {
     let name = line.trim().to_owned()
     if name != "" {
       out.push(name)
@@ -126,7 +115,7 @@ fn setup_list_dir(path : String) -> Array[String] {
 }
 
 ///|
-fn setup_specs(home : String) -> Array[HostSpec] {
+async fn setup_specs(home : String) -> Array[HostSpec] noraise {
   let claude_dir = setup_claude_config_dir()
   let custom_claude_dir = match @env.get_env_var("CLAUDE_CONFIG_DIR") {
     Some(v) if v != "" => true
@@ -186,13 +175,13 @@ fn setup_specs(home : String) -> Array[HostSpec] {
 }
 
 ///|
-fn setup_scan_host(spec : HostSpec) -> HostInfo {
+async fn setup_scan_host(spec : HostSpec) -> HostInfo noraise {
   let configs : Array[HostConfig] = []
   let mut current = false
   let mut legacy = false
   for path in spec.paths {
-    if cm_cli_file_exists_raw(@utf8.encode(path)) != 0 {
-      let text = @utf8.decode_lossy(cm_cli_read_file_raw(@utf8.encode(path))).to_lower()
+    if file_exists(path) {
+      let text = read_file(path).to_lower()
       let has_current = text.contains("context-moon")
       let mentions = text.contains("context-mode")
       let has_legacy = mentions && !has_current
@@ -219,7 +208,7 @@ fn setup_scan_host(spec : HostSpec) -> HostInfo {
 }
 
 ///|
-fn setup_detect(agents : Array[String]?) -> Array[HostInfo] {
+async fn setup_detect(agents : Array[String]?) -> Array[HostInfo] noraise {
   let home = setup_home()
   let specs = setup_specs(home)
   let out : Array[HostInfo] = []
@@ -564,7 +553,7 @@ fn setup_parse_args(args : Array[String]) -> SetupOptions raise SetupError {
 }
 
 ///|
-pub fn run_setup(args : Array[String]) -> Int32 {
+pub async fn run_setup(args : Array[String]) -> Int32 {
   let opts = setup_parse_args(args) catch {
     SetupError(m) => {
       eprintln("setup: " + m)

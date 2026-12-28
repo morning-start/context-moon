@@ -1,13 +1,9 @@
 ///|
-fn setup_backup_paths(paths : Array[String]) -> Array[SetupBackupFile] {
+async fn setup_backup_paths(paths : Array[String]) -> Array[SetupBackupFile] {
   let out : Array[SetupBackupFile] = []
   for path in paths {
-    let existed = cm_cli_file_exists_raw(@utf8.encode(path)) != 0
-    let data = if existed {
-      cm_cli_read_file_raw(@utf8.encode(path))
-    } else {
-      @utf8.encode("")
-    }
+    let existed = file_exists(path)
+    let data = if existed { read_file_bytes(path) } else { @utf8.encode("") }
     out.push({ path, existed, data, })
   }
   out
@@ -317,27 +313,21 @@ fn setup_codex_config_clean(text : String) -> (String, Int32) {
 }
 
 ///|
-fn setup_codex_cleanup_plan(
+async fn setup_codex_cleanup_plan(
   codex_home : String,
 ) -> Array[MigrateFileCleanup] raise SetupError {
   let out : Array[MigrateFileCleanup] = []
   let config_path = codex_home + "/config.toml"
-  if cm_cli_file_exists_raw(@utf8.encode(config_path)) != 0 {
-    let text = @utf8.decode_lossy(
-        cm_cli_read_file_raw(@utf8.encode(config_path)),
-      )
-      .trim_start(chars="\u{FEFF}")
-      .to_owned()
+  if file_exists(config_path) {
+    let text = read_file(config_path).trim_start(chars="\u{FEFF}").to_owned()
     let (new_text, removed) = setup_codex_config_clean(text)
     if removed > 0 {
       out.push({ path: config_path, hooks: 0, mcp: removed, new_text, })
     }
   }
   let hooks_path = codex_home + "/hooks.json"
-  if cm_cli_file_exists_raw(@utf8.encode(hooks_path)) != 0 {
-    let text = @utf8.decode_lossy(
-      cm_cli_read_file_raw(@utf8.encode(hooks_path)),
-    )
+  if file_exists(hooks_path) {
+    let text = read_file(hooks_path)
     if text.trim() != "" {
       let parsed_text = text.trim_start(chars="\u{FEFF}")
       let parsed = @json.parse(parsed_text) catch {
@@ -395,7 +385,7 @@ fn setup_codex_verify(
 }
 
 ///|
-fn setup_codex_apply(as_json : Bool) -> Int32 {
+async fn setup_codex_apply(as_json : Bool) -> Int32 {
   let codex = @exec.which("codex")
   let steps : Array[String] = []
   if codex == "" {
@@ -405,20 +395,14 @@ fn setup_codex_apply(as_json : Bool) -> Int32 {
     return 1
   }
   let cwd = current_dir()
-  if cm_cli_file_exists_raw(
-      @utf8.encode(cwd + "/.claude-plugin/marketplace.json"),
-    ) ==
-    0 {
+  if !file_exists(cwd + "/.claude-plugin/marketplace.json") {
     setup_report_host(
       "codex", "repair", "failed", false, steps, "run setup from the repository root that contains .claude-plugin/marketplace.json",
       as_json,
     )
     return 1
   }
-  if cm_cli_file_exists_raw(
-      @utf8.encode(cwd + "/hosts/claude-code/.codex-plugin/plugin.json"),
-    ) ==
-    0 {
+  if !file_exists(cwd + "/hosts/claude-code/.codex-plugin/plugin.json") {
     setup_report_host(
       "codex", "repair", "failed", false, steps, "Codex plugin manifest is missing from hosts/claude-code/.codex-plugin",
       as_json,
@@ -556,7 +540,7 @@ fn setup_codex_apply(as_json : Bool) -> Int32 {
 }
 
 ///|
-fn setup_codex_remove(as_json : Bool) -> Int32 {
+async fn setup_codex_remove(as_json : Bool) -> Int32 {
   let codex = @exec.which("codex")
   let steps : Array[String] = []
   if codex == "" {
@@ -647,9 +631,11 @@ priv struct DshProfileState {
 }
 
 ///|
-fn setup_dsh_state(profile_dir : String) -> DshProfileState raise SetupError {
+async fn setup_dsh_state(
+  profile_dir : String,
+) -> DshProfileState raise SetupError {
   let package_path = profile_dir + "/package.json"
-  if cm_cli_file_exists_raw(@utf8.encode(package_path)) == 0 {
+  if !file_exists(package_path) {
     return {
       dependency: false,
       bundle: false,
@@ -658,9 +644,7 @@ fn setup_dsh_state(profile_dir : String) -> DshProfileState raise SetupError {
       legacy_provider: false,
     }
   }
-  let text = @utf8.decode_lossy(
-    cm_cli_read_file_raw(@utf8.encode(package_path)),
-  ).trim_start(chars="\u{FEFF}")
+  let text = read_file(package_path).trim_start(chars="\u{FEFF}")
   let parsed = @json.parse(text) catch {
     _ => raise SetupError(package_path + " is not valid JSON")
   }
@@ -748,7 +732,7 @@ fn setup_dsh_ok(
 }
 
 ///|
-fn setup_dsh_backup(profile_dir : String) -> Array[SetupBackupFile] {
+async fn setup_dsh_backup(profile_dir : String) -> Array[SetupBackupFile] {
   setup_backup_paths([
     profile_dir + "/package.json",
     profile_dir + "/cordis.patch.yml",
@@ -758,7 +742,7 @@ fn setup_dsh_backup(profile_dir : String) -> Array[SetupBackupFile] {
 }
 
 ///|
-fn setup_dsh_apply(profile : String, as_json : Bool) -> Int32 {
+async fn setup_dsh_apply(profile : String, as_json : Bool) -> Int32 {
   let dsh = setup_find_dsh()
   let steps : Array[String] = []
   if dsh == "" {
@@ -787,7 +771,7 @@ fn setup_dsh_apply(profile : String, as_json : Bool) -> Int32 {
     return 1
   }
   let plugin_path = cwd + "/hosts/dsh"
-  if cm_cli_file_exists_raw(@utf8.encode(plugin_path + "/package.json")) == 0 {
+  if !file_exists(plugin_path + "/package.json") {
     setup_report_host(
       "dsh", "repair", "failed", false, steps, "DSH plugin package is missing at hosts/dsh/package.json",
       as_json,
@@ -872,7 +856,7 @@ fn setup_dsh_apply(profile : String, as_json : Bool) -> Int32 {
 }
 
 ///|
-fn setup_dsh_remove(profile : String, as_json : Bool) -> Int32 {
+async fn setup_dsh_remove(profile : String, as_json : Bool) -> Int32 {
   let dsh = setup_find_dsh()
   let steps : Array[String] = []
   if dsh == "" {

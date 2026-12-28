@@ -1,12 +1,4 @@
 ///|
-#borrow(path, data)
-extern "c" fn cm_cli_write_file_raw(path : Bytes, data : Bytes) -> Int32 = "cm_cli_write_file"
-
-///|
-#borrow(path)
-extern "c" fn cm_cli_delete_file_raw(path : Bytes) -> Int32 = "cm_cli_delete_file"
-
-///|
 priv struct SetupBackupFile {
   path : String
   existed : Bool
@@ -156,7 +148,7 @@ fn setup_norm_path(path : String) -> String {
 }
 
 ///|
-fn setup_claude_backup(config_dir : String) -> Array[SetupBackupFile] {
+async fn setup_claude_backup(config_dir : String) -> Array[SetupBackupFile] {
   let paths : Array[String] = [
     config_dir + "/settings.json",
     config_dir + "/.claude.json",
@@ -166,27 +158,23 @@ fn setup_claude_backup(config_dir : String) -> Array[SetupBackupFile] {
   ]
   let out : Array[SetupBackupFile] = []
   for path in paths {
-    let existed = cm_cli_file_exists_raw(@utf8.encode(path)) != 0
-    let data = if existed {
-      cm_cli_read_file_raw(@utf8.encode(path))
-    } else {
-      @utf8.encode("")
-    }
+    let existed = file_exists(path)
+    let data = if existed { read_file_bytes(path) } else { @utf8.encode("") }
     out.push({ path, existed, data, })
   }
   out
 }
 
 ///|
-fn setup_claude_restore(backup : Array[SetupBackupFile]) -> Bool {
+async fn setup_claude_restore(backup : Array[SetupBackupFile]) -> Bool {
   let mut ok = true
   for file in backup {
     if file.existed {
-      if cm_cli_write_file_raw(@utf8.encode(file.path), file.data) == 0 {
+      if !write_file_bytes(file.path, file.data) {
         ok = false
       }
-    } else if cm_cli_file_exists_raw(@utf8.encode(file.path)) != 0 {
-      if cm_cli_delete_file_raw(@utf8.encode(file.path)) == 0 {
+    } else if file_exists(file.path) {
+      if !delete_file(file.path) {
         ok = false
       }
     }
@@ -245,7 +233,7 @@ fn setup_report(
 }
 
 ///|
-fn setup_claude_apply(as_json : Bool) -> Int32 {
+async fn setup_claude_apply(as_json : Bool) -> Int32 {
   let claude = @exec.which("claude")
   let steps : Array[String] = []
   if claude == "" {
@@ -257,10 +245,7 @@ fn setup_claude_apply(as_json : Bool) -> Int32 {
   let config_dir = setup_claude_config_dir()
   let cwd = current_dir()
   let marketplace_root = cwd
-  if cm_cli_file_exists_raw(
-      @utf8.encode(marketplace_root + "/.claude-plugin/marketplace.json"),
-    ) ==
-    0 {
+  if !file_exists(marketplace_root + "/.claude-plugin/marketplace.json") {
     setup_report(
       "repair", "failed", false, steps, "run setup from the repository root that contains .claude-plugin/marketplace.json",
       as_json,
@@ -380,7 +365,7 @@ fn setup_claude_apply(as_json : Bool) -> Int32 {
 }
 
 ///|
-fn setup_claude_remove(as_json : Bool) -> Int32 {
+async fn setup_claude_remove(as_json : Bool) -> Int32 {
   let claude = @exec.which("claude")
   let steps : Array[String] = []
   if claude == "" {

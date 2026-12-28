@@ -2,10 +2,6 @@
 extern "c" fn cm_cli_stdin_is_tty_raw() -> Int32 = "cm_cli_stdin_is_tty"
 
 ///|
-#borrow(path)
-extern "c" fn cm_cli_file_exists_raw(path : Bytes) -> Int32 = "cm_cli_file_exists"
-
-///|
 pub(all) suberror RpcError {
   RpcError(String)
 }
@@ -384,7 +380,7 @@ async fn run_doctor(args : Array[String]) -> Int32 {
     "/projects/" +
     project.project_key +
     "/context.db"
-  if cm_cli_file_exists_raw(@utf8.encode(db_path)) == 0 {
+  if !file_exists(db_path) {
     println("doctor: database not found: " + db_path)
     return 1
   }

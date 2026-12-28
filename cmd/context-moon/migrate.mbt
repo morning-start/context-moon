@@ -313,7 +313,7 @@ fn migrate_clean_mcp_root(root : Map[String, Json]) -> Int32 {
 }
 
 ///|
-fn migrate_claude_cleanup_plan(
+async fn migrate_claude_cleanup_plan(
   config_dir : String,
 ) -> Array[MigrateFileCleanup] raise SetupError {
   let paths : Array[String] = [
@@ -323,10 +323,10 @@ fn migrate_claude_cleanup_plan(
   ]
   let out : Array[MigrateFileCleanup] = []
   for path in paths {
-    if cm_cli_file_exists_raw(@utf8.encode(path)) == 0 {
+    if !file_exists(path) {
       continue
     }
-    let text = @utf8.decode_lossy(cm_cli_read_file_raw(@utf8.encode(path)))
+    let text = read_file(path)
     if text.trim() == "" {
       continue
     }
@@ -394,7 +394,7 @@ fn migrate_append_cleanup_steps(
 }
 
 ///|
-fn migrate_claude(preview : Bool, as_json : Bool) -> Int32 {
+async fn migrate_claude(preview : Bool, as_json : Bool) -> Int32 {
   let claude = @exec.which("claude")
   let steps : Array[String] = []
   if claude == "" {
@@ -407,10 +407,7 @@ fn migrate_claude(preview : Bool, as_json : Bool) -> Int32 {
   let config_dir = setup_claude_config_dir()
   let cwd = current_dir()
   let marketplace_root = cwd
-  if cm_cli_file_exists_raw(
-      @utf8.encode(marketplace_root + "/.claude-plugin/marketplace.json"),
-    ) ==
-    0 {
+  if !file_exists(marketplace_root + "/.claude-plugin/marketplace.json") {
     migrate_report(
       "claude-code", preview, "failed", false, steps, "run migrate from the repository root that contains .claude-plugin/marketplace.json",
       as_json,
@@ -488,11 +485,7 @@ fn migrate_claude(preview : Bool, as_json : Bool) -> Int32 {
   try {
     // Clean user settings before the host CLI rewrites its plugin bookkeeping.
     for file in cleanup {
-      if cm_cli_write_file_raw(
-          @utf8.encode(file.path),
-          @utf8.encode(file.new_text),
-        ) ==
-        0 {
+      if !write_file(file.path, file.new_text) {
         raise SetupError("failed to write " + file.path)
       }
     }
@@ -603,7 +596,7 @@ fn migrate_claude(preview : Bool, as_json : Bool) -> Int32 {
 }
 
 ///|
-fn migrate_codex(preview : Bool, as_json : Bool) -> Int32 {
+async fn migrate_codex(preview : Bool, as_json : Bool) -> Int32 {
   let codex = @exec.which("codex")
   let steps : Array[String] = []
   if codex == "" {
@@ -613,14 +606,8 @@ fn migrate_codex(preview : Bool, as_json : Bool) -> Int32 {
     return 1
   }
   let cwd = current_dir()
-  if cm_cli_file_exists_raw(
-      @utf8.encode(cwd + "/.claude-plugin/marketplace.json"),
-    ) ==
-    0 ||
-    cm_cli_file_exists_raw(
-      @utf8.encode(cwd + "/hosts/claude-code/.codex-plugin/plugin.json"),
-    ) ==
-    0 {
+  if !file_exists(cwd + "/.claude-plugin/marketplace.json") ||
+    !file_exists(cwd + "/hosts/claude-code/.codex-plugin/plugin.json") {
     migrate_report(
       "codex", preview, "failed", false, steps, "run migrate from the repository root with .claude-plugin/marketplace.json and hosts/claude-code/.codex-plugin/plugin.json",
       as_json,
@@ -712,11 +699,7 @@ fn migrate_codex(preview : Bool, as_json : Bool) -> Int32 {
   let mut error = ""
   try {
     for file in cleanup {
-      if cm_cli_write_file_raw(
-          @utf8.encode(file.path),
-          @utf8.encode(file.new_text),
-        ) ==
-        0 {
+      if !write_file(file.path, file.new_text) {
         raise SetupError("failed to write " + file.path)
       }
     }
@@ -807,7 +790,7 @@ fn migrate_codex(preview : Bool, as_json : Bool) -> Int32 {
 }
 
 ///|
-fn migrate_dsh(profile : String, preview : Bool, as_json : Bool) -> Int32 {
+async fn migrate_dsh(profile : String, preview : Bool, as_json : Bool) -> Int32 {
   let dsh = setup_find_dsh()
   let steps : Array[String] = []
   if dsh == "" {
@@ -867,8 +850,7 @@ fn migrate_dsh(profile : String, preview : Bool, as_json : Bool) -> Int32 {
     return 0
   }
   let plugin_path = cwd + "/hosts/dsh"
-  if needs_add &&
-    cm_cli_file_exists_raw(@utf8.encode(plugin_path + "/package.json")) == 0 {
+  if needs_add && !file_exists(plugin_path + "/package.json") {
     migrate_report(
       "dsh", preview, "failed", false, steps, "DSH plugin package is missing at hosts/dsh/package.json",
       as_json,
@@ -942,7 +924,7 @@ fn migrate_dsh(profile : String, preview : Bool, as_json : Bool) -> Int32 {
 }
 
 ///|
-pub fn run_migrate(args : Array[String]) -> Int32 {
+pub async fn run_migrate(args : Array[String]) -> Int32 {
   let opts = migrate_parse_args(args) catch {
     SetupError(m) => {
       eprintln("migrate: " + m)

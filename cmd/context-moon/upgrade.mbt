@@ -59,15 +59,12 @@ fn upgrade_dirname(path : String) -> String {
 }
 
 ///|
-fn upgrade_has_source(root : String) -> Bool {
-  cm_cli_file_exists_raw(
-    @utf8.encode(upgrade_slash(root) + "/.claude-plugin/marketplace.json"),
-  ) !=
-  0
+async fn upgrade_has_source(root : String) -> Bool {
+  file_exists(upgrade_slash(root) + "/.claude-plugin/marketplace.json")
 }
 
 ///|
-fn upgrade_walk_source(start : String) -> String? {
+async fn upgrade_walk_source(start : String) -> String? {
   if upgrade_has_source(start) {
     return Some(upgrade_slash(start))
   }
@@ -86,7 +83,7 @@ fn upgrade_walk_source(start : String) -> String? {
 }
 
 ///|
-fn upgrade_source_root() -> String {
+async fn upgrade_source_root() -> String {
   match @env.get_env_var("CONTEXT_MOON_ROOT") {
     Some(value) if value != "" =>
       match upgrade_walk_source(value) {
@@ -254,7 +251,7 @@ fn upgrade_parse_args(args : Array[String]) -> UpgradeOptions raise SetupError {
 }
 
 ///|
-fn upgrade_select_agents(
+async fn upgrade_select_agents(
   opts : UpgradeOptions,
 ) -> Array[String] raise SetupError {
   let explicit = match opts.agents {
@@ -289,7 +286,7 @@ fn upgrade_select_agents(
 }
 
 ///|
-fn upgrade_claude(dry_run : Bool) -> UpgradeAgentResult {
+async fn upgrade_claude(dry_run : Bool) -> UpgradeAgentResult {
   let id = "claude-code"
   let steps : Array[String] = []
   let claude = @exec.which("claude")
@@ -303,10 +300,7 @@ fn upgrade_claude(dry_run : Bool) -> UpgradeAgentResult {
     }
   }
   let cwd = upgrade_source_root()
-  if cm_cli_file_exists_raw(
-      @utf8.encode(cwd + "/.claude-plugin/marketplace.json"),
-    ) ==
-    0 {
+  if !file_exists(cwd + "/.claude-plugin/marketplace.json") {
     return {
       id,
       ok: false,
@@ -430,7 +424,7 @@ fn upgrade_claude(dry_run : Bool) -> UpgradeAgentResult {
 }
 
 ///|
-fn upgrade_codex(dry_run : Bool) -> UpgradeAgentResult {
+async fn upgrade_codex(dry_run : Bool) -> UpgradeAgentResult {
   let id = "codex"
   let steps : Array[String] = []
   let codex = @exec.which("codex")
@@ -444,14 +438,8 @@ fn upgrade_codex(dry_run : Bool) -> UpgradeAgentResult {
     }
   }
   let cwd = upgrade_source_root()
-  if cm_cli_file_exists_raw(
-      @utf8.encode(cwd + "/.claude-plugin/marketplace.json"),
-    ) ==
-    0 ||
-    cm_cli_file_exists_raw(
-      @utf8.encode(cwd + "/hosts/claude-code/.codex-plugin/plugin.json"),
-    ) ==
-    0 {
+  if !file_exists(cwd + "/.claude-plugin/marketplace.json") ||
+    !file_exists(cwd + "/hosts/claude-code/.codex-plugin/plugin.json") {
     return {
       id,
       ok: false,
@@ -581,7 +569,7 @@ fn upgrade_codex(dry_run : Bool) -> UpgradeAgentResult {
 }
 
 ///|
-fn upgrade_dsh(profile : String, dry_run : Bool) -> UpgradeAgentResult {
+async fn upgrade_dsh(profile : String, dry_run : Bool) -> UpgradeAgentResult {
   let id = "dsh"
   let steps : Array[String] = []
   let dsh = setup_find_dsh()
@@ -637,7 +625,7 @@ fn upgrade_dsh(profile : String, dry_run : Bool) -> UpgradeAgentResult {
     }
   }
   let plugin_path = cwd + "/hosts/dsh"
-  if cm_cli_file_exists_raw(@utf8.encode(plugin_path + "/package.json")) == 0 {
+  if !file_exists(plugin_path + "/package.json") {
     return {
       id,
       ok: false,
@@ -775,7 +763,7 @@ fn upgrade_report(
 }
 
 ///|
-pub fn run_upgrade(args : Array[String]) -> Int32 {
+pub async fn run_upgrade(args : Array[String]) -> Int32 {
   let opts = upgrade_parse_args(args) catch {
     SetupError(m) => {
       eprintln("upgrade: " + m)
