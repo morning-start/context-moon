@@ -1,50 +1,29 @@
 ///|
 fn purge_tri_and_chunks(
   store : @store.Store,
-  rows : Array[(Int64, String, String)],
+  where_clause : String,
+  binds : Array[String],
 ) -> Unit raise AdminError {
   // chunks_tri is a contentless FTS5 table: DELETE is not allowed. Use the
-  // FTS5 'delete' command with the original rowid/body/title from chunks.
-  for row in rows {
-    with_stmt(
-      store,
-      "INSERT INTO chunks_tri(chunks_tri, rowid, body, title) VALUES ('delete', ?, ?, ?)",
-      fn(stmt) raise AdminError {
-        stmt_bind_int(stmt, 1, row.0)
-        stmt_bind_text(stmt, 2, row.1)
-        stmt_bind_text(stmt, 3, row.2)
-        ignore(stmt_step(stmt))
-      },
-    )
-  }
-  for row in rows {
-    run_bound(store, "DELETE FROM chunks WHERE rowid = ?", [], Some([row.0]))
-  }
-}
-
-///|
-fn collect_chunks(
-  store : @store.Store,
-  sql : String,
-  binds : Array[String],
-) -> Array[(Int64, String, String)] raise AdminError {
-  let rows : Array[(Int64, String, String)] = []
-  with_stmt(store, sql, fn(stmt) raise AdminError {
-    let mut i = 1
-    for value in binds {
-      stmt_bind_text(stmt, i, value)
-      i += 1
-    }
-    while stmt_step(stmt) {
-      rows.push((stmt.column_int(0), stmt.column_text(1), stmt.column_text(2)))
-    }
-  })
-  rows
+  // FTS5 'delete' command with the original rowid/body/title from chunks. Use
+  // set-based SQL so purge does not pay one prepared-statement round trip per
+  // chunk.
+  run_bound(
+    store,
+    "INSERT INTO chunks_tri(chunks_tri, rowid, body, title) SELECT 'delete', rowid, body, title FROM chunks WHERE " +
+    where_clause,
+    binds,
+    None,
+  )
+  run_bound(store, "DELETE FROM chunks WHERE " + where_clause, binds, None)
 }
 
 ///|
 /// Validate the FTS5 indexes involved in purge. Raises AdminError (and rolls the
 /// transaction back) when an index is inconsistent.
+/// Intentionally kept on every purge (upstream does not do this): chunks_tri is
+/// contentless and deletion depends on explicit 'delete' commands, so checking
+/// before COMMIT prevents a purge from committing a damaged FTS index.
 fn check_fts_indexes(store : @store.Store) -> Unit raise AdminError {
   exec_sql(store, "INSERT INTO chunks(chunks) VALUES('integrity-check')")
   exec_sql(
@@ -84,11 +63,10 @@ fn purge_session(
     let units = query_int(
       store, "SELECT count(*) FROM line_units WHERE session_id = ?", binds,
     )
-    let rows = collect_chunks(
-      store, "SELECT rowid, body, title FROM chunks WHERE session_id = ?", binds,
+    let chunks = query_int(
+      store, "SELECT count(*) FROM chunks WHERE session_id = ?", binds,
     )
-    let chunks = rows.length().to_int64()
-    purge_tri_and_chunks(store, rows)
+    purge_tri_and_chunks(store, "session_id = ?", binds)
     run_bound(
       store,
       "DELETE FROM line_units WHERE session_id = ?",
@@ -140,12 +118,13 @@ fn purge_source(
       store, "SELECT count(*) FROM line_units WHERE source_id IN (SELECT id FROM sources WHERE label = ?)",
       binds,
     )
-    let rows = collect_chunks(
-      store, "SELECT rowid, body, title FROM chunks WHERE source_id IN (SELECT id FROM sources WHERE label = ?)",
+    let chunks = query_int(
+      store, "SELECT count(*) FROM chunks WHERE source_id IN (SELECT id FROM sources WHERE label = ?)",
       binds,
     )
-    let chunks = rows.length().to_int64()
-    purge_tri_and_chunks(store, rows)
+    purge_tri_and_chunks(
+      store, "source_id IN (SELECT id FROM sources WHERE label = ?)", binds,
+    )
     run_bound(
       store,
       "DELETE FROM line_units WHERE source_id IN (SELECT id FROM sources WHERE label = ?)",

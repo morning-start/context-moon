@@ -33,31 +33,38 @@
 ### MCP 工具：持久进程内调用
 
 内容为 46,889 字节；2 轮预热后做 8 轮完整 `index → search → resume → stats → doctor → purge`
-循环。时间不含进程启动，内存为预热后的工作集（本实现包含 MCP 进程 + 共享 daemon，
-官方为其 MCP server）。
+循环，重复 3 轮，表中取中位数。时间不含进程启动，内存为预热后的工作集（本实现包含
+MCP 进程 + 共享 daemon，官方为其 MCP server）。
 
 | 操作 | context-moon p50 / p95 | 官方 p50 / p95 | 对比 |
 | --- | ---: | ---: | --- |
-| `ctx_index` | 24.5 / 40.2 ms | 27.9 / 38.2 ms | p50 快 1.14×；p95 慢约 5%，总体接近持平 |
-| `ctx_search` | 4.3 / 5.0 ms | 10.2 / 12.0 ms | **本实现快 2.35×** |
-| `ctx_resume` | 1.7 / 1.9 ms | 4.7 / 6.4 ms | **本实现快 2.77×** |
-| `ctx_stats` | 4.2 / 4.7 ms | 4.8 / 7.8 ms | **本实现快 1.16×** |
-| `ctx_doctor` | 18.7 / 22.2 ms | 1500.9 / 1599.4 ms | 约快 80×，但口径不同，见下 |
-| `ctx_purge` | 40.7 / 43.5 ms | 27.5 / 30.0 ms | **官方快 1.48×** |
+| `ctx_index` | 24.8 / 37.0 ms | 31.2 / 40.9 ms | **本实现 p50 快 1.26×，p95 快 1.11×** |
+| `ctx_search` | 4.0 / 4.6 ms | 10.9 / 15.1 ms | **本实现快 2.73×** |
+| `ctx_resume` | 1.9 / 2.4 ms | 6.6 / 8.5 ms | **本实现快 3.47×** |
+| `ctx_stats` | 4.5 / 5.0 ms | 5.4 / 8.0 ms | **本实现快 1.20×** |
+| `ctx_doctor` | 18.8 / 22.6 ms | 1420.4 / 1539.2 ms | 约快 76×，但口径不同，见下 |
+| `ctx_purge` | 32.8 / 37.8 ms | 26.2 / 31.7 ms | **官方快 1.25×** |
 
-MCP 常驻内存：**context-moon 29.2 MB**，官方 **47.2 MB**，约低 **38%**（低 1.61×）。
+MCP 常驻内存：**context-moon 29.3 MB**，官方 **47.3 MB**，约低 **38%**（低 1.61×）。
 
-### 为什么有慢项
+### 慢项与保留收益
 
-- **`ctx_purge` 比官方慢约 1.48×（40.7 vs 27.5 ms）**：主要原因是本实现每次 purge 都在事务内对
-  `chunks`、`chunks_tri`、`line_units` 三张 FTS5 表执行 `integrity-check`；同时删除路径会先
-  `SELECT` 出所有 chunk，再按行循环执行 trigram `delete` 和 `DELETE FROM chunks WHERE rowid = ?`。
-  官方 source purge 使用集合式 `INSERT ... SELECT` + `DELETE ... WHERE`，且不做这些 FTS 完整性检查。
-  这是当前最明确、可解释的性能落后项。
-- **`ctx_index` p95 比官方慢约 5%（40.2 vs 38.2 ms）**：绝对差约 2 ms；本轮只有 8 个样本，
-  且 p50 本实现反而快 1.14×，因此目前按采样波动看待，不据此推断结构性问题。
+- **`ctx_purge` 比官方慢约 1.25×（32.8 vs 26.2 ms）**：本实现每次 purge 都在事务内对
+  `chunks`、`chunks_tri`、`line_units` 三张 FTS5 表执行 `integrity-check`，官方不做。
+  这是有意保留的安全收益：`chunks_tri` 是 contentless FTS5 表，删除必须依赖精确的
+  `'delete'` 命令重建 rowid/body/title；检查在提交前验证三个 FTS 索引一致，失败时回滚
+  purge 事务，避免把“已删除但搜索索引损坏”的状态提交到共享数据库。purge 是低频、
+  用户显式触发的操作，代价集中在这次调用，不影响 hook/search/resume/stats 热路径；
+  如果去掉检查，速度会更接近官方，但会把索引一致性交给调用方和之后的 doctor。
+  官方选择不做这项检查，因此这里不是“同样工作更慢”，而是用少量延迟换事务级完整性保护。
+- **逐行删除已经去掉**：此前 `ctx_purge` 还会逐行执行 trigram `delete` 和
+  `DELETE FROM chunks WHERE rowid = ?`；这部分没有收益，已改为与官方相同的集合式
+  `INSERT ... SELECT` + `DELETE ... WHERE`。优化后 p50 从约 40.7 ms 降到 32.8 ms，
+  与官方的 p50 差距从约 1.48× 缩到 1.25×。
+- **`ctx_index` 不再列为慢项**：单轮结果会有波动，3 轮中位数下 p50/p95 都更快；
+  后续对比应以多轮中位数为准。
 - **`ctx_doctor` 不是同口径对比**：官方还会检查宿主安装、配置、hooks 等，本实现当前主要检查数据库，
-  所以本实现的约 80× 不能解读为数据库诊断性能的通用倍数。
+  所以本实现的约 76× 不能解读为数据库诊断性能的通用倍数。
 - `ctx_search`、`ctx_resume`、`ctx_stats` 本实现更快；hook 路径和常驻内存本实现也更好。
 
 ### 复现
