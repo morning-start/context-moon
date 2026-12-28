@@ -1,8 +1,4 @@
 ///|
-#borrow(path)
-extern "c" fn cm_tools_read_file_raw(path : Bytes) -> Bytes = "cm_tools_read_file"
-
-///|
 pub(all) suberror ToolError {
   ToolError(String)
 }
@@ -232,12 +228,14 @@ pub fn list_tools() -> Array[Json] {
 }
 
 ///|
-fn read_file(path : String) -> String raise ToolError {
-  let bytes = cm_tools_read_file_raw(@utf8.encode(path))
-  if bytes.length() == 0 {
+async fn read_file(path : String) -> String raise ToolError {
+  let bytes = @fs.read_file(path) catch {
+    _ => raise fail("cannot read file or file is empty: " + path)
+  }
+  if bytes.binary().length() == 0 {
     raise fail("cannot read file or file is empty: " + path)
   }
-  @utf8.decode_lossy(bytes)
+  @utf8.decode_lossy(bytes.binary())
 }
 
 ///|
@@ -279,7 +277,7 @@ fn timeline_preview(body : String, max_bytes : Int64) -> String {
 }
 
 ///|
-fn ctx_index(
+async fn ctx_index(
   store : @store.Store,
   session_id : String,
   worktree : String,
@@ -651,7 +649,7 @@ fn ctx_doctor(store : @store.Store, args : Json) -> ToolOutcome raise ToolError 
 }
 
 ///|
-pub fn call_at(
+pub async fn call_at(
   store : @store.Store,
   session_id : String,
   worktree : String,
@@ -675,7 +673,7 @@ pub fn call_at(
 }
 
 ///|
-pub fn call(
+pub async fn call(
   store : @store.Store,
   session_id : String,
   worktree : String,

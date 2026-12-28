@@ -25,7 +25,10 @@ fn args(text : String) -> Json raise @tools.ToolError {
 }
 
 ///|
-fn run(db_path : String, input_path : String) -> Unit raise @tools.ToolError {
+async fn run(
+  db_path : String,
+  input_path : String,
+) -> Unit raise @tools.ToolError {
   let store = @store.Store::open(db_path) catch {
     @store.StoreError(m) => raise @tools.ToolError(m)
   }
@@ -157,7 +160,7 @@ fn run(db_path : String, input_path : String) -> Unit raise @tools.ToolError {
 }
 
 ///|
-fn main {
+async fn main {
   let arg = @env.args()
   if arg.length() < 3 {
     fail("usage: tools_probe <db> <input_file>")

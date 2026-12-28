@@ -3,6 +3,7 @@ pkgtype(kind: "executable")
 supported_targets = "native"
 
 import {
+  "moonbitlang/async",
   "morning-start/context-moon/core/tools",
   "morning-start/context-moon/core/store",
   "moonbitlang/core/json",

@@ -15,7 +15,6 @@
     "core/ipc/ipc_stub.c": 1793,
     "core/sqlite/amalgamation.c": 6,
     "core/sqlite/shim.c": 130,
-    "core/tools/stub.c": 66,
     "daemon/stub.c": 481,
     "spike/ipc_core_probe/probe_stub.c": 5,
     "spike/ipc_probe/ipc_stub.c": 583,
