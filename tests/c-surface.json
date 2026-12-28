@@ -13,7 +13,6 @@
     "cmd/context-moon/stdio_stub.c": 261,
     "core/exec/stub.c": 1200,
     "core/ipc/ipc_stub.c": 1793,
-    "core/project/shim.c": 453,
     "core/sqlite/amalgamation.c": 6,
     "core/sqlite/shim.c": 130,
     "core/tools/stub.c": 66,

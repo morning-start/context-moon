@@ -2,7 +2,7 @@
 package "morning-start/context-moon/core/project"
 
 // Values
-pub fn resolve(String) -> Project raise ProjectError
+pub async fn resolve(String) -> Project raise ProjectError
 
 pub fn sha256_hex(Bytes) -> String
 

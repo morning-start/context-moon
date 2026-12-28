@@ -4,9 +4,9 @@ package "morning-start/context-moon/daemon"
 // Values
 pub fn data_root() -> String
 
-pub fn handle_request(String) -> String
+pub async fn handle_request(String) -> String
 
-pub fn handle_request_inline(String) -> String
+pub async fn handle_request_inline(String) -> String
 
 pub let protocol_version : Int32
 
@@ -14,7 +14,7 @@ pub let replace_return_bytes : Int64
 
 pub let replace_trigger_bytes : Int64
 
-pub fn run() -> Int32
+pub async fn run() -> Int32
 
 pub let schema_version : Int32
 

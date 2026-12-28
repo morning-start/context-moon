@@ -7,7 +7,7 @@ non-git fallback, and the upstream-compatible `projectKey`.
 
 - `pub suberror ProjectError { ProjectError(String) }`
 - `pub struct Project { root, worktree, project_key, common_dir : String }` (fields readable)
-- `pub fn resolve(cwd : String) -> Project raise ProjectError`
+- `pub async fn resolve(cwd : String) -> Project raise ProjectError`
 - `pub fn sha256_hex(data : Bytes) -> String` (utility; 64 lowercase hex chars)
 
 ## Semantics (aligned with upstream Context Mode project resolution)
@@ -36,14 +36,14 @@ non-git fallback, and the upstream-compatible `projectKey`.
 
 ## Files
 
-- `project.mbt`: FFI bindings, `Project`, `ProjectError`, `resolve`.
+- `project.mbt`: `Project`, `ProjectError`, `resolve`, and the `@fs`/`@env`
+  bindings used for realpath, kind, and small control-file reads.
 - `path.mbt`: pure path helpers (`is_absolute`, `root_of`, `normalize_abs`, `parent_dir`,
   `concat_path`, `resolve_against`, `first_line`).
 - `sha256.mbt`: self-contained SHA-256 (no new module dependencies).
-- `shim.c`: native-stub C for realpath, stat/kind, small file reads, and the temp-dir /
-  mkdir / write / recursive-remove helpers used by whitebox tests.
-- `project_wbtest.mbt`: SHA-256 vectors, path-helper tests, and resolution tests against
-  real temp dirs and fake git/worktree/submodule layouts.
+- `project_wbtest.mbt`: SHA-256 vectors, path-helper tests, and async resolution tests
+  against temp dirs and fake git/worktree/submodule layouts. Test filesystem helpers use
+  `moonbitlang/async/fs`; there is no project C stub.
 
 ## Verification
 
@@ -52,5 +52,7 @@ moon check core/project --target native
 moon test core/project --target native
 ```
 
-Whitebox tests use temp dirs under the system temp directory and remove them afterwards.
-The test suite also contains a guarded check for this repository's project key.
+Whitebox tests create temp dirs through `@fs.tmpdir` and remove them afterwards.
+`resolve` and the whitebox filesystem helpers are `async`; pure path/SHA tests stay
+synchronous. The test suite also contains a guarded check for this repository's
+project key.

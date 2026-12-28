@@ -5,7 +5,7 @@ extern "C" fn exit(code : Int32) = "exit"
 ///|
 /// Entry point shared by both executable names (`context-moon.exe` and the
 /// `context-mode.exe` copy); behavior does not depend on the file name.
-fn main {
+async fn main {
   let args = @env.args()
   if args.length() <= 1 && !stdin_is_tty() {
     let code = run_mcp(args)

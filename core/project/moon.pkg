@@ -1,10 +1,9 @@
-options(
-  "native-stub": [ "shim.c" ],
-)
-
 supported_targets = "native"
 
 import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/hex",
 }

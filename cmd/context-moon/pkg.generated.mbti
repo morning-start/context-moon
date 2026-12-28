@@ -2,7 +2,7 @@
 package "morning-start/context-moon/cmd/context-moon"
 
 // Values
-pub fn run_extra(Array[String]) -> Int32
+pub async fn run_extra(Array[String]) -> Int32
 
 pub fn run_migrate(Array[String]) -> Int32
 

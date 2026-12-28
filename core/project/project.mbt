@@ -1,22 +1,16 @@
-// FFI bindings (shim.c) and project resolution.
+// Project resolution.
 
 ///|
-#borrow(path)
-extern "c" fn cm_project_realpath_raw(path : Bytes) -> Bytes = "cm_project_realpath"
+#cfg(platform="windows")
+fn is_windows_host() -> Bool {
+  true
+}
 
 ///|
-#borrow(path)
-extern "c" fn cm_project_path_kind_raw(path : Bytes) -> Int32 = "cm_project_path_kind"
-
-///|
-#borrow(path)
-extern "c" fn cm_project_read_file_raw(path : Bytes) -> Bytes = "cm_project_read_file"
-
-///|
-extern "c" fn cm_project_getcwd_raw() -> Bytes = "cm_project_getcwd"
-
-///|
-extern "c" fn cm_project_is_windows_raw() -> Int32 = "cm_project_is_windows"
+#cfg(not(platform="windows"))
+fn is_windows_host() -> Bool {
+  false
+}
 
 ///|
 pub suberror ProjectError {
@@ -37,39 +31,62 @@ pub struct Project {
 }
 
 ///|
-fn realpath_opt(path : String) -> String? {
-  let out = cm_project_realpath_raw(@utf8.encode(path))
-  if out.length() == 0 {
+async fn realpath_opt(path : String) -> String? noraise {
+  let raw = @fs.realpath(path) catch { _ => return None }
+  let out = if is_windows_host() {
+    // @fs.realpath keeps the extended prefix when the plain form is ambiguous.
+    // Upstream Node hashing uses a normalized DOS path without that prefix.
+    normalize_abs(raw, true) catch {
+      _ => raw
+    }
+  } else {
+    raw
+  }
+  if out == "" {
     None
   } else {
-    Some(@utf8.decode_lossy(out))
+    Some(out)
   }
 }
 
 ///|
 /// 0 = missing, 1 = exists and is not a directory, 2 = directory.
-fn path_kind(path : String) -> Int32 {
-  cm_project_path_kind_raw(@utf8.encode(path))
+async fn path_kind(path : String) -> Int32 noraise {
+  let kind = @fs.kind(path) catch { _ => return 0 }
+  if kind is Directory {
+    2
+  } else if kind is Unknown {
+    0
+  } else {
+    1
+  }
 }
 
 ///|
-fn read_text_file(path : String) -> String {
-  @utf8.decode_lossy(cm_project_read_file_raw(@utf8.encode(path)))
+async fn read_text_file(path : String) -> String noraise {
+  let size = @fs.file_size(path) catch { _ => return "" }
+  if size < 0L || size > 1048576L {
+    return ""
+  }
+  let data = @fs.read_file(path) catch { _ => return "" }
+  @utf8.decode_lossy(data.binary())
 }
 
 ///|
 fn current_dir() -> String raise ProjectError {
-  let out = cm_project_getcwd_raw()
-  if out.length() == 0 {
-    raise ProjectError("cannot determine current directory")
+  match @env.current_dir() {
+    Some(dir) => dir
+    None => raise ProjectError("cannot determine current directory")
   }
-  @utf8.decode_lossy(out)
 }
 
 ///|
 /// Realpath of `dir`, walking up to the nearest existing ancestor for absolute
 /// paths (matching upstream `nearestRealDir`).
-fn nearest_real_dir(dir : String, windows : Bool) -> String raise ProjectError {
+async fn nearest_real_dir(
+  dir : String,
+  windows : Bool,
+) -> String raise ProjectError {
   if dir == "" {
     raise ProjectError("empty project directory")
   }
@@ -114,7 +131,7 @@ fn nearest_real_dir(dir : String, windows : Bool) -> String raise ProjectError {
 /// A `.git` directory is accepted when it contains `HEAD`; a `.git` file must
 /// start with `gitdir: ` and its target must contain `HEAD`. Invalid entries
 /// are ignored so the search can continue upward (matching upstream).
-fn git_dir_at(dot_git : String, windows : Bool) -> String? {
+async fn git_dir_at(dot_git : String, windows : Bool) -> String? noraise {
   let kind = path_kind(dot_git)
   let git_dir = if kind == 2 {
     dot_git
@@ -148,7 +165,7 @@ fn git_dir_at(dot_git : String, windows : Bool) -> String? {
 
 ///|
 /// Walk from `start` upward looking for a valid `.git`. Returns (git dir, worktree).
-fn find_git(start : String, windows : Bool) -> (String, String)? {
+async fn find_git(start : String, windows : Bool) -> (String, String)? noraise {
   let mut cur = start
   let mut result : (String, String)? = None
   let mut searching = true
@@ -178,8 +195,8 @@ fn find_git(start : String, windows : Bool) -> (String, String)? {
 ///   `project_key = sha256(common_dir).hex().slice(0, 16)`.
 /// - Non-git directory: `root = worktree = common_dir = realpath(cwd)`, same key rule.
 /// - A missing absolute `cwd` is replaced by its nearest existing ancestor.
-pub fn resolve(cwd : String) -> Project raise ProjectError {
-  let windows = cm_project_is_windows_raw() != 0
+pub async fn resolve(cwd : String) -> Project raise ProjectError {
+  let windows = is_windows_host()
   let start = nearest_real_dir(cwd, windows)
   match find_git(start, windows) {
     Some((git_dir, worktree)) => {

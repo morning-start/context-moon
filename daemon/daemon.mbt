@@ -147,7 +147,7 @@ fn close_pool() -> Unit {
 }
 
 ///|
-fn open_project(
+async fn open_project(
   project_root : String,
 ) -> (@project.Project, @store.Store) raise DaemonError {
   let project = @project.resolve(project_root) catch {
@@ -521,7 +521,7 @@ fn insert_journal_event(
 }
 
 ///|
-fn handle_hook_post(
+async fn handle_hook_post(
   host : String,
   session_id : String,
   project_root : String,
@@ -805,7 +805,7 @@ fn handle_hook_pre(payload : Json, cwd : String) -> String raise DaemonError {
 }
 
 ///|
-fn handle_session(
+async fn handle_session(
   op : String,
   host : String,
   session_id : String,
@@ -847,7 +847,7 @@ fn handle_session(
 }
 
 ///|
-fn handle_tool_call(
+async fn handle_tool_call(
   host : String,
   session_id : String,
   worktree : String,
@@ -882,7 +882,7 @@ fn handle_tool_call(
 }
 
 ///|
-fn dispatch(
+async fn dispatch(
   line : String,
   conn_handle : Int64,
   offload_exec : Bool,
@@ -1019,7 +1019,7 @@ fn dispatch(
 }
 
 ///|
-pub fn handle_request(line : String) -> String {
+pub async fn handle_request(line : String) -> String {
   let (response, _) = dispatch(line, 0L, false)
   response
 }
@@ -1027,13 +1027,13 @@ pub fn handle_request(line : String) -> String {
 ///|
 /// Same as handle_request but used by the execution worker process, which must
 /// run tool.call inline instead of handing it off again.
-pub fn handle_request_inline(line : String) -> String {
+pub async fn handle_request_inline(line : String) -> String {
   let (response, _) = dispatch(line, 0L, false)
   response
 }
 
 ///|
-pub fn run() -> Int32 {
+pub async fn run() -> Int32 {
   let names = @ipc.names()
   let rc = @ipc.lock_acquire(names.mutex)
   if rc == 1 {

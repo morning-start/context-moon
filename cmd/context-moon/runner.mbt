@@ -360,7 +360,7 @@ fn run_mcp(args : Array[String]) -> Int32 {
 }
 
 ///|
-fn run_doctor(args : Array[String]) -> Int32 {
+async fn run_doctor(args : Array[String]) -> Int32 {
   let cwd = if args.length() >= 4 && args[2] == "--cwd" {
     args[3]
   } else if args.length() == 2 {
@@ -413,7 +413,7 @@ fn run_doctor(args : Array[String]) -> Int32 {
 }
 
 ///|
-fn run_exec_worker(_args : Array[String]) -> Int32 {
+async fn run_exec_worker(_args : Array[String]) -> Int32 {
   let line = match read_stdin_line() {
     Some(l) => l
     None => ""
@@ -437,7 +437,7 @@ fn run_exec_reaper(args : Array[String]) -> Int32 {
 }
 
 ///|
-pub fn run_extra(args : Array[String]) -> Int32 {
+pub async fn run_extra(args : Array[String]) -> Int32 {
   if args.length() <= 1 {
     return -1
   }

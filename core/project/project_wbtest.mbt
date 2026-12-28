@@ -2,52 +2,34 @@
 // resolution against temp directories / fake git layouts.
 
 ///|
-#borrow(prefix)
-extern "c" fn cm_project_make_temp_dir_raw(prefix : Bytes) -> Bytes = "cm_project_make_temp_dir"
-
-///|
-#borrow(path)
-extern "c" fn cm_project_mkdir_raw(path : Bytes) -> Int32 = "cm_project_mkdir"
-
-///|
-#borrow(path, content)
-extern "c" fn cm_project_write_file_raw(path : Bytes, content : Bytes) -> Int32 = "cm_project_write_file"
-
-///|
-#borrow(path)
-extern "c" fn cm_project_remove_tree_raw(path : Bytes) -> Int32 = "cm_project_remove_tree"
-
-///|
-fn make_dir(path : String) -> Unit raise {
-  if cm_project_mkdir_raw(@utf8.encode(path)) != 0 {
-    fail("mkdir failed: " + path)
+async fn make_dir(path : String) -> Unit {
+  @fs.mkdir(path) catch {
+    _ => fail("mkdir failed: " + path)
   }
 }
 
 ///|
-fn write_text(path : String, content : String) -> Unit raise {
-  if cm_project_write_file_raw(@utf8.encode(path), @utf8.encode(content)) != 0 {
-    fail("write failed: " + path)
+async fn write_text(path : String, content : String) -> Unit {
+  @fs.write_file(path, content) catch {
+    _ => fail("write failed: " + path)
   }
 }
 
 ///|
-fn new_temp_dir(prefix : String) -> String raise {
-  let raw = cm_project_make_temp_dir_raw(@utf8.encode(prefix))
-  if raw.length() == 0 {
-    fail("cannot create temp dir")
-  }
-  @utf8.decode_lossy(raw)
+async fn new_temp_dir(prefix : String) -> String {
+  @fs.tmpdir(prefix~)
 }
 
 ///|
-fn remove_tree(path : String) -> Unit {
-  let _ = cm_project_remove_tree_raw(@utf8.encode(path))
+async fn remove_tree(path : String) -> Unit {
+  @fs.rmdir(path, recursive=true) catch {
+    _ => ()
+  }
 }
 
 ///|
 fn is_windows() -> Bool {
-  cm_project_is_windows_raw() != 0
+  is_windows_host()
 }
 
 ///|
@@ -60,7 +42,7 @@ fn sep() -> String {
 }
 
 ///|
-fn real_of(path : String) -> String raise {
+async fn real_of(path : String) -> String {
   match realpath_opt(path) {
     Some(r) => r
     None => fail("realpath failed: " + path)
@@ -68,7 +50,7 @@ fn real_of(path : String) -> String raise {
 }
 
 ///|
-fn must_resolve(path : String) -> Project raise {
+async fn must_resolve(path : String) -> Project {
   resolve(path) catch {
     ProjectError(msg) => fail("resolve failed for " + path + ": " + msg)
   }
@@ -230,7 +212,7 @@ test "first_line trims and splits like upstream" {
 }
 
 ///|
-test "resolve non-git directory and missing descendants" {
+async test "resolve non-git directory and missing descendants" {
   let t = new_temp_dir("cm_project_nogit_")
   let s = sep()
   let p = must_resolve(t)
@@ -265,7 +247,7 @@ test "resolve non-git directory and missing descendants" {
 }
 
 ///|
-test "resolve plain git repository and nested/missing paths" {
+async test "resolve plain git repository and nested/missing paths" {
   let t = new_temp_dir("cm_project_git_")
   let s = sep()
   let repo = t + s + "repo"
@@ -294,7 +276,7 @@ test "resolve plain git repository and nested/missing paths" {
 }
 
 ///|
-test "resolve linked worktree via .git file and commondir" {
+async test "resolve linked worktree via .git file and commondir" {
   let t = new_temp_dir("cm_project_wt_")
   let s = sep()
   let main = t + s + "main"
@@ -335,7 +317,7 @@ test "resolve linked worktree via .git file and commondir" {
 }
 
 ///|
-test "resolve .git file without commondir uses its gitdir" {
+async test "resolve .git file without commondir uses its gitdir" {
   // Submodule-style: gitdir has HEAD but no commondir file.
   let t = new_temp_dir("cm_project_sub_")
   let s = sep()
@@ -359,7 +341,7 @@ test "resolve .git file without commondir uses its gitdir" {
 }
 
 ///|
-test "invalid .git entries are ignored (non-git fallback)" {
+async test "invalid .git entries are ignored (non-git fallback)" {
   let t = new_temp_dir("cm_project_bad_")
   let s = sep()
   // A .git file that is not a gitdir pointer.
@@ -380,7 +362,7 @@ test "invalid .git entries are ignored (non-git fallback)" {
 }
 
 ///|
-test "this repository resolves to the upstream-compatible project key" {
+async test "this repository resolves to the upstream-compatible project key" {
   let repo = "E:\\Workplace\\AI\\context-moon"
   if is_windows() && path_kind(repo + "\\.git") != 0 {
     let p = must_resolve(repo)
