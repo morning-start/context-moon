@@ -39,7 +39,7 @@ fn upgrade_slash(path : String) -> String {
 }
 
 ///|
-fn upgrade_dirname(path : String) -> String {
+fn source_dirname(path : String) -> String {
   let normalized = upgrade_slash(path)
   let mut end = normalized.length()
   while end > 0 && normalized.substring(start=end - 1, end~) == "/" {
@@ -59,21 +59,21 @@ fn upgrade_dirname(path : String) -> String {
 }
 
 ///|
-async fn upgrade_has_source(root : String) -> Bool {
+async fn source_has_manifest(root : String) -> Bool {
   file_exists(upgrade_slash(root) + "/.claude-plugin/marketplace.json")
 }
 
 ///|
-async fn upgrade_walk_source(start : String) -> String? {
-  if upgrade_has_source(start) {
+async fn source_walk_root(start : String) -> String? {
+  if source_has_manifest(start) {
     return Some(upgrade_slash(start))
   }
-  let mut current = upgrade_dirname(start)
+  let mut current = source_dirname(start)
   while current != "" {
-    if upgrade_has_source(current) {
+    if source_has_manifest(current) {
       return Some(upgrade_slash(current))
     }
-    let parent = upgrade_dirname(current)
+    let parent = source_dirname(current)
     if parent == current || parent == "" {
       break
     }
@@ -83,24 +83,24 @@ async fn upgrade_walk_source(start : String) -> String? {
 }
 
 ///|
-async fn upgrade_source_root() -> String {
+async fn source_root() -> String {
   match @env.get_env_var("CONTEXT_MOON_ROOT") {
     Some(value) if value != "" =>
-      match upgrade_walk_source(value) {
+      match source_walk_root(value) {
         Some(root) => return root
         None => ()
       }
     _ => ()
   }
   let cwd = current_dir()
-  match upgrade_walk_source(cwd) {
+  match source_walk_root(cwd) {
     Some(root) => return root
     None => ()
   }
   for name in ["CONTEXT_MOON_BIN", "CONTEXT_MODE_BIN"] {
     match @env.get_env_var(name) {
       Some(value) if value != "" =>
-        match upgrade_walk_source(upgrade_dirname(value)) {
+        match source_walk_root(source_dirname(value)) {
           Some(root) => return root
           None => ()
         }
@@ -110,7 +110,7 @@ async fn upgrade_source_root() -> String {
   for name in ["context-moon", "context-mode"] {
     let found = @exec.which(name)
     if found != "" {
-      match upgrade_walk_source(upgrade_dirname(found)) {
+      match source_walk_root(source_dirname(found)) {
         Some(root) => return root
         None => ()
       }
@@ -299,7 +299,7 @@ async fn upgrade_claude(dry_run : Bool) -> UpgradeAgentResult {
       error: "claude not found on PATH",
     }
   }
-  let cwd = upgrade_source_root()
+  let cwd = source_root()
   if !file_exists(cwd + "/.claude-plugin/marketplace.json") {
     return {
       id,
@@ -437,7 +437,7 @@ async fn upgrade_codex(dry_run : Bool) -> UpgradeAgentResult {
       error: "codex not found on PATH",
     }
   }
-  let cwd = upgrade_source_root()
+  let cwd = source_root()
   if !file_exists(cwd + "/.claude-plugin/marketplace.json") ||
     !file_exists(cwd + "/hosts/claude-code/.codex-plugin/plugin.json") {
     return {
@@ -582,7 +582,7 @@ async fn upgrade_dsh(profile : String, dry_run : Bool) -> UpgradeAgentResult {
       error: "dsh not found on PATH",
     }
   }
-  let cwd = upgrade_source_root()
+  let cwd = source_root()
   let dsh_home = setup_dsh_home()
   let profile_dir = dsh_home + "/profiles/" + profile
   if !@exec.path_exists(profile_dir) {

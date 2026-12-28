@@ -405,7 +405,7 @@ async fn migrate_claude(preview : Bool, as_json : Bool) -> Int32 {
     return 1
   }
   let config_dir = setup_claude_config_dir()
-  let cwd = current_dir()
+  let cwd = source_root()
   let marketplace_root = cwd
   if !file_exists(marketplace_root + "/.claude-plugin/marketplace.json") {
     migrate_report(
@@ -605,7 +605,7 @@ async fn migrate_codex(preview : Bool, as_json : Bool) -> Int32 {
     )
     return 1
   }
-  let cwd = current_dir()
+  let cwd = source_root()
   if !file_exists(cwd + "/.claude-plugin/marketplace.json") ||
     !file_exists(cwd + "/hosts/claude-code/.codex-plugin/plugin.json") {
     migrate_report(
@@ -799,7 +799,7 @@ async fn migrate_dsh(profile : String, preview : Bool, as_json : Bool) -> Int32 
     )
     return 1
   }
-  let cwd = current_dir()
+  let cwd = source_root()
   let dsh_home = setup_dsh_home()
   let profile_dir = dsh_home + "/profiles/" + profile
   if !@exec.path_exists(profile_dir) {

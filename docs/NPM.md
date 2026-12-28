@@ -1,6 +1,8 @@
 # npm 发布
 
-当前发布物：`context-moon@0.1.0`（Windows x64 预览）。
+> **注意**：npm 发布渠道已停止新版本发布。二进制发布（[BINARY.md](BINARY.md)）是当前唯一的用户安装渠道，不需要 npm。本文只记录已经发布过的 `context-moon@0.1.0` 历史。
+
+历史上唯一发布过的版本：`context-moon@0.1.0`（Windows x64 预览）。
 
 ```powershell
 npm install --global context-moon
@@ -19,8 +21,7 @@ MoonBit 原生二进制，不需要 Node 运行时逻辑。
 - `hosts/codex/`
 - `hosts/dsh/`
 
-当前包只支持 `win32` / `x64`；Linux 原生路径已由 [`LINUX-TEST.md`](LINUX-TEST.md) 记录的测试验证，
-但 Linux/macOS 原生制品尚未发布，macOS 也未实测。
+历史 npm 包只支持 `win32` / `x64`；Linux x64 二进制包见 [`BINARY.md`](BINARY.md)，macOS 仍未实测。
 
 ## 构建与发布
 
@@ -38,20 +39,11 @@ npm pack --dry-run
 - 包内含 Claude Code/Codex/DSH 宿主资源；
 - 测试 gate 通过。
 
-首次 `0.1.0` 已手动发布；后续版本由 `.github/workflows/npm-publish.yml` 在 `v*` tag 或手动触发时发布。
-workflow 使用 npm trusted publishing（OIDC），不需要在 GitHub 保存 npm token。已为仓库
-`morning-start/context-moon` 配置 trusted publisher：
-
-- 包：`context-moon`
-- workflow：`npm-publish.yml`
-- 权限：`createPackage`、`createStagedPackage`
-
-tag 与 `package.json` 版本不一致时 workflow 会失败。若该版本已存在于 npm，会跳过重复发布。
-`v0.1.0` tag 已创建，workflow 验证了包内容并正确跳过已发布的 `0.1.0`。
+`0.1.0` 已手动发布。后续 npm 发布 workflow 已移除；新版本只通过 GitHub Releases 的二进制包发布。
 
 ## 已知限制
 
-- 当前只有 Windows x64 制品；
+- 历史 npm 包只有 Windows x64 制品；
 - `--tag` 仍只是 CLI 兼容参数，不触发 npm 下载；
 - 发布包中的 README 来自仓库 README；后续发版前应同步更新；
 - npm 首次发布时 registry 可能短暂显示 `0.0.0-stage` 占位版本；实际版本 `0.1.0` 随后成为 `latest`。

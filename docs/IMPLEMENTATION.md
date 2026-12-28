@@ -1,6 +1,6 @@
 # 实施与验收
 
-> 状态（2026-12-27）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 进行中（setup/migrate/upgrade、ctx_upgrade、setup --print 与 Claude Code/Codex/DSH 宿主安装已实现；Pi 支持已移除；DSH provider 迁移与跨平台打包发布未实现）。Linux 原生 IPC/daemon/执行路径已通过 `tests/linux` 与 GitHub Actions `Linux test`；macOS 未实测。
+> 状态（2026-12-27）：M0–M2 已完成，M3 主链路已实现并通过本地 gate，M4 执行工具已实现基础版，M5 进行中（setup/migrate/upgrade、ctx_upgrade、setup --print 与 Claude Code/Codex/DSH 宿主安装已实现；Pi 支持已移除；DSH provider 迁移未实现；Windows x64/Linux x64 二进制打包与安装脚本已实现）。Linux 原生 IPC/daemon/执行路径已通过 `tests/linux` 与 GitHub Actions `Linux test`；macOS 未实测。
 > 本文件是给后续实现会话的工作地图；实现时可以调整顺序，但必须先改文档再改代码。
 
 ## 1. 开工前检查
@@ -148,13 +148,13 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 
 - [~] 运维/升级兼容：`setup`/`upgrade` CLI 的同名入口与常用 flags/退出码；`ctx_upgrade` 工具；
       安装器检测/替换旧 context-mode 宿主条目，处理与上游二进制的命名冲突，不静默覆盖。
-      — `setup --list`/`--dry-run`/`--json`/`--agents`、`--print` 与只读宿主探测已实现并通过 `tests/m5-setup.ps1`/`tests/m5-upgrade.ps1`；Claude Code 的 `--repair`/`--remove`（含幂等与失败回滚）已实现并通过 `tests/m5-setup-apply.ps1`；Claude Code 旧条目替换改为仅由显式 `migrate --agents claude-code [--yes]` 执行，并通过 `tests/m5-migrate.ps1`；Codex 的 `--repair`/`--remove` 与旧条目迁移已实现并通过 `tests/m5-codex-setup.ps1`（统一包 `hosts/claude-code/.codex-plugin`）；DSH 的 `--repair`/`--remove`（必须 `--profile`）与旧 `context-mode` package 迁移已实现并通过 `tests/m5-dsh-setup.ps1`；`setup` 发现旧条目会拒绝并提示先迁移。`upgrade` 从本地源刷新 Claude/Codex/DSH 安装，`ctx_upgrade` 兼容工具也已实现并通过 `tests/m5-upgrade.ps1`。Pi 支持已移除；DSH 外部 provider 迁移尚未实现；npm `context-moon@0.1.0`（Windows x64 预览）已发布。见 [M5-FINDINGS.md](M5-FINDINGS.md)。
-- [~] 发布物同时提供 `context-moon` 与 `context-mode` 两个入口；`context-mode` 兼容名通过 bare-pipe、
-      `server`/`hook` 的上游调用样例验收。npm `0.1.0` 已提供两个 bin；跨平台制品未做。
-- [~] 发布/分发策略：native 制品为主；如提供 npm/launcher/shim，记录其 bin 名字与消费者如何切换到本项目；
-      不假装能拦截第三方写死的 `npx context-mode`。当前 npm 包使用薄 Node launcher，见 [NPM.md](NPM.md)；Windows x64 以外平台暂不支持。
+— `setup --list`/`--dry-run`/`--json`/`--agents`、`--print` 与只读宿主探测已实现并通过 `tests/m5-setup.ps1`/`tests/m5-upgrade.ps1`；Claude Code 的 `--repair`/`--remove`（含幂等与失败回滚）已实现并通过 `tests/m5-setup-apply.ps1`；Claude Code 旧条目替换改为仅由显式 `migrate --agents claude-code [--yes]` 执行，并通过 `tests/m5-migrate.ps1`；Codex 的 `--repair`/`--remove` 与旧条目迁移已实现并通过 `tests/m5-codex-setup.ps1`（统一包 `hosts/claude-code/.codex-plugin`）；DSH 的 `--repair`/`--remove`（必须 `--profile`）与旧 `context-mode` package 迁移已实现并通过 `tests/m5-dsh-setup.ps1`；`setup` 发现旧条目会拒绝并提示先迁移。`upgrade` 从本地源刷新 Claude/Codex/DSH 安装，`ctx_upgrade` 兼容工具也已实现并通过 `tests/m5-upgrade.ps1`。Pi 支持已移除；DSH 外部 provider 迁移尚未实现；Windows x64/Linux x64 二进制包、安装脚本和 GitHub Release 工作流已实现；npm `context-moon@0.1.0` 已停止更新，仅保留历史。见 [M5-FINDINGS.md](M5-FINDINGS.md) 和 [BINARY.md](BINARY.md)。
+ - [~] 发布物同时提供 `context-moon` 与 `context-mode` 两个入口；`context-mode` 兼容名通过 bare-pipe、
+`server`/`hook` 的上游调用样例验收。二进制包包含两个入口；Windows x64/Linux x64 已打包；macOS 未做。
+- [x] 发布/分发策略：native 二进制包为主，不依赖 npm；npm `0.1.0` 只保留历史；
+不假装能拦截第三方写死的 `npx context-mode`。
 - [ ] 性能数据：hook p95、daemon idle/多会话内存、大输出索引耗时；记录在仓库。
-- [~] 打包/校验/安装文档；版本与 schema 兼容声明；许可证/参考署名说明。Windows x64 npm 包与 trusted publishing 已记录在 [NPM.md](NPM.md)。
+ - [~] 打包/校验/安装文档；版本与 schema 兼容声明；许可证/参考署名说明。Windows x64/Linux x64 二进制安装说明见 [BINARY.md](BINARY.md)；历史 npm 发布见 [NPM.md](NPM.md)。
 - [ ] 回归套件全绿；更新文档中的状态和已知限制；清理实验代码。
 
 ## 4. 测试与验收矩阵
@@ -210,8 +210,8 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
    或宿主只能 HTTP 直连时，才在后续加入 daemon 本机 HTTP MCP（需要认证与并发会话身份）。
 7. **执行工具**：先支持 shell/PowerShell（Windows 优先），其余语言按实际运行时探测；未支持的返回清晰错误。
 8. **自动清理**：v1 只做显式 purge；若后续需要 TTL/容量清理，必须先和上游 cleanup 语义对齐。
-9. **发行与 npm 名称**：决定 native 发行物 + PATH 别名是否足够，还是额外提供 npm launcher/shim；
-   确认安装器如何处理现有 `context-mode` 命令冲突；外部项目写死的 `npx context-mode` 不在控制范围。
+9. **发行与 npm 名称**：已决定 native 二进制包 + PATH 别名，不依赖 npm；安装脚本负责 PATH 和两个入口，
+   已发布的 npm `0.1.0` 只保留历史。外部项目写死的 `npx context-mode` 不在控制范围。
 10. **上游其余宿主**：CLI 对未知/不支持的 `--agent`/platform 按 fail-open/兼容规则处理；
 是否扩展 Gemini/Qwen/Copilot 等适配器由后续需求决定，不阻塞三个一等宿主。
 

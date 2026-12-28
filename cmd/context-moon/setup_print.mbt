@@ -11,12 +11,12 @@ fn setup_print_quote(value : String) -> String {
 }
 
 ///|
-fn setup_print_manual(
+async fn setup_print_manual(
   agent : String,
   profile : String?,
   as_json : Bool,
 ) -> Int32 {
-  let cwd = current_dir()
+  let cwd = source_root()
   let steps : Array[Array[String]] = []
   match agent {
     "claude-code" => {

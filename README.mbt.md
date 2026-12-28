@@ -4,9 +4,43 @@
 **每用户一个共享实例**，同时支持 **`context-moon` 与 `context-mode`** 两个调用名，
 沿用 `~/.context-mode` 数据、工具面与外部调用方式，并接入 Claude Code、Codex 与 DSH。
 
+## 下载与使用
+
+普通用户请从 [GitHub Releases](https://github.com/morning-start/context-moon/releases) 下载二进制包，不需要 npm：
+
+- Windows x64：`context-moon-v<version>-windows-x64.zip`
+- Linux x64：`context-moon-v<version>-linux-x64.tar.gz`（glibc 2.34+，在 Ubuntu 22.04 上构建）
+
+Windows 解压后运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+context-moon --version
+context-moon setup --list
+```
+
+Linux 解压后运行：
+
+```bash
+bash install.sh
+exec "$SHELL" -l
+context-moon --version
+context-moon setup --list
+```
+
+然后按宿主接入：
+
+```powershell
+context-moon setup --repair --agents claude-code --yes
+context-moon setup --repair --agents codex --yes
+context-moon setup --repair --agents dsh --profile <profile> --yes
+```
+
+完整说明、便携运行和卸载见 [二进制安装](docs/BINARY.md)。当前发布包支持 Windows x64 和 Linux x64；macOS 未实测。安装 `context-moon` 本身不需要 Node.js 或 npm。
+
 > **状态（2026-12-27）**：核心引擎、M1/M2、Claude/Codex/DSH 的 hooks 主链路已实现并通过本地 gate；DSH 伴生插件已在隔离的真实 DSH 沙盒中加载并暴露 9 个 `ctx_*` 工具（实现 `ctx_upgrade` 后），其中 6 个在沙盒内实际调用。M4 的 `ctx_execute`/`ctx_batch` 已实现并通过 `tests/m4-exec.ps1`，执行已隔离到短命 worker，daemon 在长执行期间仍可服务其他请求。`setup` 已提供只读的 `--list`/`--dry-run`/`--json`/`--agents` 宿主探测（`tests/m5-setup.ps1`）；Claude Code 的 `--repair`/`--remove`（`tests/m5-setup-apply.ps1`）、Codex 的 `--repair`/`--remove` 与旧条目迁移（`tests/m5-codex-setup.ps1`）、DSH 按 `--profile` 的 `--repair`/`--remove` 与旧 `context-mode` package 迁移（`tests/m5-dsh-setup.ps1`）已实现。`upgrade` 从当前本地源刷新 Claude/Codex/DSH 宿主安装，`ctx_upgrade` 工具与 `setup --print` 已实现并通过 `tests/m5-upgrade.ps1`。Claude Code/Codex/DSH 的旧 context-mode 条目由专用 `migrate --agents ... [--yes]` 显式替换；`setup`/`upgrade` 不会自动迁移。Claude Code 已隔离验证 `--plugin-dir` 加载、本地 marketplace 安装/卸载及 MCP `Connected`；Codex 已隔离验证统一包的 plugin/marketplace/MCP 注册。仍未完成：DSH 外部 provider 迁移、跨平台打包发布、真实用户 profile 安装与完整模型回合；Linux 原生 IPC/daemon/执行路径已通过 `tests/linux` 与 GitHub Actions `Linux test` 验证，macOS 未实测。
 
-> npm 发布：`context-moon@0.1.0`（Windows x64 预览）已发布，包含两个 CLI 入口和 Claude Code/Codex/DSH 宿主插件资源；GitHub Actions trusted publishing 已配置。详见 [`docs/NPM.md`](docs/NPM.md)。
+> 二进制发布：Windows x64 与 Linux x64 的构建、安装脚本和 GitHub Release 工作流已加入；npm 包 `context-moon@0.1.0` 仅作为历史/兼容渠道保留。详见 [`docs/BINARY.md`](docs/BINARY.md) 和 [`docs/NPM.md`](docs/NPM.md)。
 
 ## 性能对比
 

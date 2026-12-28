@@ -243,7 +243,7 @@ async fn setup_claude_apply(as_json : Bool) -> Int32 {
     return 1
   }
   let config_dir = setup_claude_config_dir()
-  let cwd = current_dir()
+  let cwd = source_root()
   let marketplace_root = cwd
   if !file_exists(marketplace_root + "/.claude-plugin/marketplace.json") {
     setup_report(
@@ -375,7 +375,7 @@ async fn setup_claude_remove(as_json : Bool) -> Int32 {
     return 1
   }
   let config_dir = setup_claude_config_dir()
-  let cwd = current_dir()
+  let cwd = source_root()
   let marketplace_root = cwd
   let backup = setup_claude_backup(config_dir)
   let mut outcome = "failed"

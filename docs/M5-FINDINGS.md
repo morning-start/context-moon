@@ -109,19 +109,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\m5-upgrade.ps1       #
 ## 6. 限制 / 下一步
 
 - `upgrade` 只刷新当前本地源，不会从网络下载或替换二进制本身；真正的发布升级需要先完成打包/分发策略。
-- `setup`/`migrate`/`setup --print` 仍假定从包含本仓库插件的目录运行；`upgrade`/`ctx_upgrade` 会按 cwd、环境变量和 PATH 上的二进制路径查找源根，但打包发行后的正式目录布局仍待设计。DSH 的 profile 目前需由环境变量提供。
+- `setup`/`migrate`/`setup --print` 现在和 `upgrade` 一样解析源根：优先 `CONTEXT_MOON_ROOT`，其次从 cwd 向上查找 `.claude-plugin/marketplace.json`，再查 `CONTEXT_MOON_BIN`/`PATH` 上的二进制目录。二进制包把可执行文件和宿主资源放在同一安装根下即可；DSH 的 profile 目前需由环境变量提供。
 - Pi 支持已从本项目移除，不再作为后续项。
 - DSH 仅支持伴生 bundle 与旧 `context-mode` package 迁移；`dsh-context-enhance` Provider 路线的迁移尚未实现，setup/migrate 会拒绝旧 provider 依赖，需要人工停用/移除。DSH profile 必须预先存在。
 - Codex 插件 hook 的信任状态未由 setup 写入；Codex 可能要求用户通过 `/hooks` 或重启后信任插件 hooks。现有 gate 验证 plugin、marketplace、MCP 注册，不包含完整模型回合或 hook 实际触发。
-- apply/migrate/setup --print 假定从包含 `.claude-plugin/marketplace.json` 的仓库根运行；upgrade/ctx_upgrade 已支持源根查找，但打包发行后如何定位插件目录仍需解决。Codex 本地 marketplace 仍依赖 Git 仓库（上游行为）。
+- apply/migrate/setup --print 已支持从安装根、cwd 或 PATH 上的二进制目录定位 `.claude-plugin/marketplace.json`；Codex 本地 marketplace 仍依赖 Git 仓库（上游行为）。
 - 只读探测只做文本标记，不解析 JSON/TOML/YAML；同一文件同时包含 `context-mode` 与 `context-moon` 时只报 `mentionsContextMode`，不精确判定旧条目。`migrate` 的清理只针对上述已知结构；项目级 MCP、内联 TOML、自定义包装脚本和未知旧条目不会被改写，需人工检查。
 - `migrate` 预览会调用宿主 CLI 读取状态；首次运行时 Claude/Codex 可能初始化自己的配置元数据。迁移回滚后旧 plugin/marketplace 缓存不保证自动恢复。
 - 真实用户 profile 的安装/升级与完整模型回合仍未执行；现有验证都在隔离 `CLAUDE_CONFIG_DIR`/`CODEX_HOME`/`DSH_HOME` 中进行。
 
-## 7. npm 发布与 trusted publishing
+## 7. npm 历史与二进制发布
 
-- 已创建 GitHub 仓库 `morning-start/context-moon`，并发布 `context-moon@0.1.0`（Windows x64 预览）。
-- npm 包提供 `context-moon` / `context-mode` 两个薄 Node launcher，内部启动包内原生 exe；包内带 Claude Code/Codex/DSH 宿主资源。
-- 已配置 npm trusted publishing：包 `context-moon`，仓库 `morning-start/context-moon`，workflow `npm-publish.yml`，权限 `createPackage`/`createStagedPackage`。
-- 后续发布由 `.github/workflows/npm-publish.yml` 在 `v*` tag 或手动触发时完成；版本已存在时跳过。
-- 构建、发布和限制说明见 [NPM.md](NPM.md)。当前只有 Windows x64 制品；Linux/macOS 尚未发布。
+- 已创建 GitHub 仓库 `morning-start/context-moon`，历史上发布过 `context-moon@0.1.0`（Windows x64 预览）；npm 发布 workflow 已移除，该包只保留历史。
+- npm 历史包提供 `context-moon` / `context-mode` 两个薄 Node launcher，内部启动包内原生 exe；包内带 Claude Code/Codex/DSH 宿主资源。
+- 当前用户安装渠道改为 GitHub Releases 二进制包：Windows x64 zip、Linux x64 tar.gz，包含两个命令入口、宿主资源和安装脚本；安装本身不依赖 npm。
+- 安装说明见 [BINARY.md](BINARY.md)；历史 npm 发布记录见 [NPM.md](NPM.md)。macOS 尚未实测/发布。

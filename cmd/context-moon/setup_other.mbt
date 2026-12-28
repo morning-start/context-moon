@@ -394,7 +394,7 @@ async fn setup_codex_apply(as_json : Bool) -> Int32 {
     )
     return 1
   }
-  let cwd = current_dir()
+  let cwd = source_root()
   if !file_exists(cwd + "/.claude-plugin/marketplace.json") {
     setup_report_host(
       "codex", "repair", "failed", false, steps, "run setup from the repository root that contains .claude-plugin/marketplace.json",
@@ -549,7 +549,7 @@ async fn setup_codex_remove(as_json : Bool) -> Int32 {
     )
     return 1
   }
-  let cwd = current_dir()
+  let cwd = source_root()
   let codex_home = setup_codex_home()
   let backup = setup_backup_paths([
     codex_home + "/config.toml",
@@ -751,7 +751,7 @@ async fn setup_dsh_apply(profile : String, as_json : Bool) -> Int32 {
     )
     return 1
   }
-  let cwd = current_dir()
+  let cwd = source_root()
   let dsh_home = setup_dsh_home()
   let profile_dir = dsh_home + "/profiles/" + profile
   if !@exec.path_exists(profile_dir) {
@@ -865,7 +865,7 @@ async fn setup_dsh_remove(profile : String, as_json : Bool) -> Int32 {
     )
     return 1
   }
-  let cwd = current_dir()
+  let cwd = source_root()
   let dsh_home = setup_dsh_home()
   let profile_dir = dsh_home + "/profiles/" + profile
   if !@exec.path_exists(profile_dir) {

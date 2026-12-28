@@ -71,7 +71,7 @@ Docker 容器不会自动继承 Windows 的“系统代理”；镜像拉取由 
 - macOS 未实测；没有 macOS 制品。
 - 真实 Claude Code / Codex / DSH 宿主安装、hooks 触发和完整模型回合未在 Linux 上执行；
   Linux 只验证了 `setup --list --json` 和入口层协议。
-- Linux npm 包、归档和发布流程未实现；`package.json` 仍只声明 Windows x64。
+- Linux 二进制归档和 `install.sh` 已实现；npm 包仍只声明 Windows x64，且 npm 不是推荐渠道。
 - 旧的 `spike/ipc_probe` 是 Windows M0 spike；POSIX 编译只提供占位实现，
   Linux 生产 IPC 走 `core/ipc`，由 `tests/linux` 覆盖。
 - 跨用户 peer-credential 拒绝只实现并做了权限检查，未在第二个 Linux 用户下实测。
