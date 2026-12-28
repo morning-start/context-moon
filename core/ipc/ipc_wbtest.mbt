@@ -34,6 +34,12 @@ test "names sanitize and cap the key" {
 }
 
 ///|
+test "names default empty keys and sanitize UTF-8 bytes" {
+  assert_eq(names(key="").key, "default")
+  assert_eq(names(key="中文").key, "______")
+}
+
+///|
 test "lock_acquire is process-wide single instance" {
   let n = names(key="unit-lock-" + process_id().to_string())
   assert_eq(lock_acquire(n.mutex), 0)

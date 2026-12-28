@@ -61,34 +61,10 @@ extern "c" fn cm_ipc_lock_release_raw() -> Unit = "cm_ipc_lock_release"
 extern "c" fn cm_ipc_user_id_raw() -> Bytes = "cm_ipc_user_id"
 
 ///|
-#borrow(key)
-extern "c" fn cm_ipc_effective_key_raw(key : Bytes) -> Bytes = "cm_ipc_effective_key"
-
-///|
-#borrow(key)
-extern "c" fn cm_ipc_pipe_name_raw(key : Bytes) -> Bytes = "cm_ipc_pipe_name"
-
-///|
-#borrow(key)
-extern "c" fn cm_ipc_mutex_name_raw(key : Bytes) -> Bytes = "cm_ipc_mutex_name"
-
-///|
 extern "c" fn cm_ipc_error_text_raw(code : Int32) -> Bytes = "cm_ipc_error_text"
 
 ///|
-extern "c" fn cm_ipc_err_line_too_long_raw() -> Int32 = "cm_ipc_err_line_too_long"
-
-///|
-extern "c" fn cm_ipc_err_embedded_newline_raw() -> Int32 = "cm_ipc_err_embedded_newline"
-
-///|
 extern "c" fn cm_ipc_process_id_raw() -> Int32 = "cm_ipc_process_id"
-
-///|
-extern "c" fn cm_ipc_is_windows_raw() -> Int32 = "cm_ipc_is_windows"
-
-///|
-extern "c" fn cm_ipc_err_timeout_raw() -> Int32 = "cm_ipc_err_timeout"
 
 ///|
 #borrow(path)
@@ -138,8 +114,25 @@ pub fn win32_error_text(code : Int32) -> String {
 }
 
 ///|
+fn host_is_windows() -> Bool {
+  is_windows_host()
+}
+
+///|
+#cfg(platform="windows")
+fn is_windows_host() -> Bool {
+  true
+}
+
+///|
+#cfg(not(platform="windows"))
+fn is_windows_host() -> Bool {
+  false
+}
+
+///|
 pub fn is_windows() -> Bool {
-  cm_ipc_is_windows_raw() != 0
+  host_is_windows()
 }
 
 ///|
@@ -185,6 +178,51 @@ pub struct Names {
 }
 
 ///|
+let err_line_too_long : Int32 = 0x20000001
+
+///|
+let err_embedded_newline : Int32 = 0x20000002
+
+///|
+let err_timeout : Int32 = 0x20000003
+
+///|
+fn sanitize_key(raw : String) -> String {
+  let bytes = @utf8.encode(raw)
+  let out : Array[Byte] = []
+  let limit = if bytes.length() > 64 { 64 } else { bytes.length() }
+  let mut i = 0
+  while i < limit {
+    let b = bytes.at(i)
+    let v = b.to_int()
+    let keep = (v >= 65 && v <= 90) ||
+      (v >= 97 && v <= 122) ||
+      (v >= 48 && v <= 57) ||
+      v == 45 ||
+      v == 95
+    out.push(if keep { b } else { b'_' })
+    i += 1
+  }
+  if out.length() == 0 {
+    "default"
+  } else {
+    @utf8.decode_lossy(Bytes::from_array(out))
+  }
+}
+
+///|
+fn ipc_run_dir(uid : String) -> String {
+  match @env.get_env_var("CONTEXT_MODE_DATA_DIR") {
+    Some(data) if data != "" => data + "/context-moon/run"
+    _ =>
+      match @env.get_env_var("HOME") {
+        Some(home) if home != "" => home + "/.context-mode/context-moon/run"
+        _ => "/tmp/context-moon-" + uid + "/run"
+      }
+  }
+}
+
+///|
 /// Derive the endpoint and lock names for this user.
 ///
 /// - Windows: pipe `\\.\pipe\context-moon-<sid>-<key>`, mutex
@@ -202,10 +240,19 @@ pub fn names(key? : String) -> Names {
         None => "default"
       }
   }
-  let effective = if raw == "" { "default" } else { raw }
-  let kb = @utf8.encode(effective)
-  let name = @utf8.decode_lossy(cm_ipc_effective_key_raw(kb))
-  let pipe = @utf8.decode_lossy(cm_ipc_pipe_name_raw(kb))
-  let mutex = @utf8.decode_lossy(cm_ipc_mutex_name_raw(kb))
+  let name = sanitize_key(raw)
+  let uid = user_id()
+  let windows = is_windows()
+  let run = if windows { "" } else { ipc_run_dir(uid) }
+  let pipe = if windows {
+    "\\\\.\\pipe\\context-moon-" + uid + "-" + name
+  } else {
+    run + "/context-moon-" + uid + "-" + name + ".sock"
+  }
+  let mutex = if windows {
+    "Local\\context-moon-" + uid + "-" + name + "-singleton"
+  } else {
+    run + "/context-moon-" + uid + "-" + name + ".lock"
+  }
   { key: name, pipe, mutex, }
 }

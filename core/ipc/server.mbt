@@ -53,7 +53,7 @@ pub fn read_line(conn : Conn) -> String? raise IpcError {
     None
   } else {
     let code = -status
-    if code == cm_ipc_err_line_too_long_raw() {
+    if code == err_line_too_long {
       raise IpcError(
         "ipc read_line failed: line exceeds " +
         max_line_bytes().to_string() +
@@ -76,14 +76,14 @@ pub fn write_line(conn : Conn, line : String) -> Unit raise IpcError {
   if rc == 0 {
     return
   }
-  if rc == cm_ipc_err_line_too_long_raw() {
+  if rc == err_line_too_long {
     raise IpcError(
       "ipc write_line failed: line exceeds " +
       max_line_bytes().to_string() +
       " bytes",
     )
   }
-  if rc == cm_ipc_err_embedded_newline_raw() {
+  if rc == err_embedded_newline {
     raise IpcError(
       "ipc write_line failed: line contains a newline; send one line per call",
     )

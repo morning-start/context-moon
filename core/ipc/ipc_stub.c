@@ -112,26 +112,6 @@ static moonbit_bytes_t cm_wchars_to_bytes(const wchar_t *w, int n) {
   return out;
 }
 
-/* Keeps [a-zA-Z0-9_-], replaces every other UTF-8 byte with '_', truncates
-   to max_len bytes. Always NUL-terminates. */
-static void cm_sanitize_ascii(const char *in, int32_t n, char *out,
-                              size_t cap, size_t max_len) {
-  size_t limit = max_len;
-  if (cap == 0) return;
-  if (limit > cap - 1) limit = cap - 1;
-  size_t j = 0;
-  for (int32_t i = 0; i < n && j < limit; i++) {
-    unsigned char c = (unsigned char)in[i];
-    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-        (c >= '0' && c <= '9') || c == '-' || c == '_') {
-      out[j++] = (char)c;
-    } else {
-      out[j++] = '_';
-    }
-  }
-  out[j] = 0;
-}
-
 /* Current user SID as ASCII string "S-1-...". 0 on success. */
 static int cm_user_sid_string(char *out, size_t cap) {
   HANDLE tok = NULL;
@@ -230,58 +210,10 @@ static int cm_make_user_sa(SECURITY_ATTRIBUTES *sa, PSECURITY_DESCRIPTOR *sd_out
   return 0;
 }
 
-/* ------------------------------------------------------------------ */
-/* endpoint names (derived from current user SID + sanitized key)      */
-/* ------------------------------------------------------------------ */
-
-static int cm_make_endpoint_name(const char *prefix, const char *suffix,
-                                 moonbit_bytes_t key_b, char *out, size_t cap) {
-  char sid[CM_IPC_SID_MAX];
-  if (cm_user_sid_string(sid, sizeof(sid)) != 0) {
-    snprintf(sid, sizeof(sid), "unknown");
-  }
-  char user_san[CM_IPC_SID_MAX];
-  cm_sanitize_ascii(sid, (int32_t)strlen(sid), user_san, sizeof(user_san),
-                    sizeof(user_san) - 1);
-  char key_san[CM_IPC_KEY_MAX + 1];
-  cm_sanitize_ascii((const char *)key_b, cm_len(key_b), key_san,
-                    sizeof(key_san), CM_IPC_KEY_MAX);
-  if (key_san[0] == 0) snprintf(key_san, sizeof(key_san), "default");
-  int n = snprintf(out, cap, "%scontext-moon-%s-%s%s", prefix, user_san,
-                   key_san, suffix);
-  if (n < 0 || (size_t)n >= cap) return (int)ERROR_BUFFER_OVERFLOW;
-  return 0;
-}
-
 MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_user_id(void) {
   char sid[CM_IPC_SID_MAX];
   if (cm_user_sid_string(sid, sizeof(sid)) != 0) return cm_str_to_bytes("unknown");
   return cm_str_to_bytes(sid);
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_effective_key(moonbit_bytes_t key_b) {
-  char key[CM_IPC_KEY_MAX + 1];
-  cm_sanitize_ascii((const char *)key_b, cm_len(key_b), key, sizeof(key),
-                    CM_IPC_KEY_MAX);
-  if (key[0] == 0) snprintf(key, sizeof(key), "default");
-  return cm_str_to_bytes(key);
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_pipe_name(moonbit_bytes_t key_b) {
-  char name[CM_IPC_NAME_CAP];
-  if (cm_make_endpoint_name("\\\\.\\pipe\\", "", key_b, name, sizeof(name)) != 0) {
-    return cm_str_to_bytes("");
-  }
-  return cm_str_to_bytes(name);
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_mutex_name(moonbit_bytes_t key_b) {
-  char name[CM_IPC_NAME_CAP];
-  if (cm_make_endpoint_name("Local\\", "-singleton", key_b, name, sizeof(name)) !=
-      0) {
-    return cm_str_to_bytes("");
-  }
-  return cm_str_to_bytes(name);
 }
 
 /* ------------------------------------------------------------------ */
@@ -308,22 +240,8 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_error_text(int32_t code) {
   return out;
 }
 
-MOONBIT_FFI_EXPORT int32_t cm_ipc_err_line_too_long(void) {
-  return CM_IPC_ERR_LINE_TOO_LONG;
-}
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_err_embedded_newline(void) {
-  return CM_IPC_ERR_EMBEDDED_NEWLINE;
-}
-
 MOONBIT_FFI_EXPORT int32_t cm_ipc_process_id(void) {
   return (int32_t)GetCurrentProcessId();
-}
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_is_windows(void) { return 1; }
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_err_timeout(void) {
-  return CM_IPC_ERR_TIMEOUT;
 }
 
 /* ------------------------------------------------------------------ */
@@ -945,26 +863,6 @@ static char *cm_dup_bytes(const char *src, int32_t n) {
   return out;
 }
 
-/* Keeps [a-zA-Z0-9_-], replaces every other UTF-8 byte with '_', truncates
-   to max_len bytes. Always NUL-terminates. */
-static void cm_sanitize_ascii(const char *in, int32_t n, char *out,
-                              size_t cap, size_t max_len) {
-  size_t limit = max_len;
-  if (cap == 0) return;
-  if (limit > cap - 1) limit = cap - 1;
-  size_t j = 0;
-  for (int32_t i = 0; i < n && j < limit; i++) {
-    unsigned char c = (unsigned char)in[i];
-    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-        (c >= '0' && c <= '9') || c == '-' || c == '_') {
-      out[j++] = (char)c;
-    } else {
-      out[j++] = '_';
-    }
-  }
-  out[j] = 0;
-}
-
 static int cm_mkdir_p(const char *path, mode_t mode) {
   if (path == NULL || path[0] == '\0') return EINVAL;
   size_t len = strlen(path);
@@ -1027,44 +925,9 @@ static int cm_write_all(int fd, const unsigned char *buf, size_t len) {
   return 0;
 }
 
-static int cm_ipc_run_dir(char *out, size_t cap) {
-  const char *data = getenv("CONTEXT_MODE_DATA_DIR");
-  int n = 0;
-  if (data != NULL && data[0] != '\0') {
-    n = snprintf(out, cap, "%s/context-moon/run", data);
-  } else {
-    const char *home = getenv("HOME");
-    if (home != NULL && home[0] != '\0') {
-      n = snprintf(out, cap, "%s/.context-mode/context-moon/run", home);
-    } else {
-      n = snprintf(out, cap, "/tmp/context-moon-%lu/run",
-                   (unsigned long)geteuid());
-    }
-  }
-  if (n < 0 || (size_t)n >= cap) return ENAMETOOLONG;
-  return 0;
-}
-
-static int cm_make_endpoint_name(const char *suffix, moonbit_bytes_t key_b,
-                                 char *out, size_t cap) {
-  char run[CM_IPC_NAME_CAP];
-  int rc = cm_ipc_run_dir(run, sizeof(run));
-  if (rc != 0) return rc;
-  char key_san[CM_IPC_KEY_MAX + 1];
-  cm_sanitize_ascii((const char *)key_b, cm_len(key_b), key_san,
-                    sizeof(key_san), CM_IPC_KEY_MAX);
-  if (key_san[0] == 0) snprintf(key_san, sizeof(key_san), "default");
-  int n = snprintf(out, cap, "%s/context-moon-%lu-%s%s", run,
-                   (unsigned long)geteuid(), key_san, suffix);
-  if (n < 0 || (size_t)n >= cap) return ENAMETOOLONG;
-  return 0;
-}
-
 /* ------------------------------------------------------------------ */
 /* endpoint names, user id, error text                                 */
 /* ------------------------------------------------------------------ */
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_is_windows(void) { return 0; }
 
 MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_user_id(void) {
   char buf[32];
@@ -1072,44 +935,10 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_user_id(void) {
   return cm_str_to_bytes(buf);
 }
 
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_effective_key(moonbit_bytes_t key_b) {
-  char key[CM_IPC_KEY_MAX + 1];
-  cm_sanitize_ascii((const char *)key_b, cm_len(key_b), key, sizeof(key),
-                    CM_IPC_KEY_MAX);
-  if (key[0] == 0) snprintf(key, sizeof(key), "default");
-  return cm_str_to_bytes(key);
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_pipe_name(moonbit_bytes_t key_b) {
-  char name[CM_IPC_NAME_CAP];
-  if (cm_make_endpoint_name(".sock", key_b, name, sizeof(name)) != 0) {
-    return cm_str_to_bytes("");
-  }
-  return cm_str_to_bytes(name);
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_mutex_name(moonbit_bytes_t key_b) {
-  char name[CM_IPC_NAME_CAP];
-  if (cm_make_endpoint_name(".lock", key_b, name, sizeof(name)) != 0) {
-    return cm_str_to_bytes("");
-  }
-  return cm_str_to_bytes(name);
-}
-
 MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_error_text(int32_t code) {
   if (code <= 0) return cm_str_to_bytes("");
   return cm_str_to_bytes(strerror(code));
 }
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_err_line_too_long(void) {
-  return CM_IPC_ERR_LINE_TOO_LONG;
-}
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_err_embedded_newline(void) {
-  return CM_IPC_ERR_EMBEDDED_NEWLINE;
-}
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_err_timeout(void) { return CM_IPC_ERR_TIMEOUT; }
 
 MOONBIT_FFI_EXPORT int32_t cm_ipc_process_id(void) { return (int32_t)getpid(); }
 
