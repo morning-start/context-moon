@@ -10,7 +10,7 @@
     "core/sqlite/sqlite3.c"
   ],
   "files": {
-    "cmd/context-moon/stdio_stub.c": 261,
+    "cmd/context-moon/stdio_stub.c": 230,
     "core/exec/stub.c": 1200,
     "core/ipc/ipc_stub.c": 1793,
     "core/sqlite/amalgamation.c": 6,

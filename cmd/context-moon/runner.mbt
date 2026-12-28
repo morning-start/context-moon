@@ -1,16 +1,9 @@
 ///|
-extern "c" fn cm_cli_read_line_raw() -> Bytes = "cm_cli_read_line"
-
-///|
 extern "c" fn cm_cli_stdin_is_tty_raw() -> Int32 = "cm_cli_stdin_is_tty"
 
 ///|
 #borrow(path)
 extern "c" fn cm_cli_file_exists_raw(path : Bytes) -> Int32 = "cm_cli_file_exists"
-
-///|
-#borrow(data)
-extern "c" fn cm_cli_write_stdout_raw(data : Bytes) = "cm_cli_write_stdout"
 
 ///|
 pub(all) suberror RpcError {
@@ -23,18 +16,30 @@ pub fn stdin_is_tty() -> Bool {
 }
 
 ///|
-fn read_stdin_line() -> String? {
-  let bytes = cm_cli_read_line_raw()
-  if bytes.length() == 0 {
-    None
-  } else {
-    Some(@utf8.decode_lossy(bytes))
+async fn read_stdin_line() -> String? {
+  let line = @stdio.stdin.read_until("\n") catch { _ => return None }
+  match line {
+    None => None
+    Some(value) => {
+      let out = if value.has_suffix("\r") {
+        value[:value.length() - 1].to_owned()
+      } else {
+        value
+      }
+      if out == "" {
+        None
+      } else {
+        Some(out)
+      }
+    }
   }
 }
 
 ///|
-fn write_stdout(line : String) -> Unit {
-  cm_cli_write_stdout_raw(@utf8.encode(line))
+async fn write_stdout(line : String) -> Unit {
+  @stdio.stdout.write(line + "\n") catch {
+    _ => ()
+  }
 }
 
 ///|
@@ -192,7 +197,7 @@ fn rpc_error_json(id : Json, code : Int32, message : String) -> Json {
 }
 
 ///|
-fn run_mcp(args : Array[String]) -> Int32 {
+async fn run_mcp(args : Array[String]) -> Int32 {
   let host = parse_agent(args)
   let session_id = mcp_session()
   let cwd = current_dir()

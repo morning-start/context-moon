@@ -142,7 +142,7 @@ fn value_has_stdout(value : Json?) -> Bool {
 }
 
 ///|
-fn write_context_output(
+async fn write_context_output(
   host : String,
   event_name : String,
   text : String,
@@ -167,7 +167,7 @@ fn write_context_output(
 }
 
 ///|
-fn write_pretool_deny(host : String, reason : String) -> Unit {
+async fn write_pretool_deny(host : String, reason : String) -> Unit {
   if host == "dsh" {
     write_stdout(
       json_obj([
@@ -192,7 +192,7 @@ fn write_pretool_deny(host : String, reason : String) -> Unit {
 }
 
 ///|
-fn write_post_replace(
+async fn write_post_replace(
   host : String,
   event_name : String,
   tool_response : Json?,
@@ -257,7 +257,7 @@ fn write_post_replace(
 }
 
 ///|
-fn run_hook(args : Array[String]) -> Int32 {
+async fn run_hook(args : Array[String]) -> Int32 {
   let host = parse_agent(args)
   if host != "claude-code" && host != "codex" && host != "dsh" {
     return 0
@@ -465,21 +465,21 @@ fn flag_value(args : Array[String], flag : String) -> String? {
 }
 
 ///|
-fn write_tool_error(message : String) -> Unit {
+async fn write_tool_error(message : String) -> Unit {
   write_stdout(
     json_obj([("text", Json::string(message)), ("isError", Json::boolean(true))]).stringify(),
   )
 }
 
 ///|
-fn run_tools(_args : Array[String]) -> Int32 {
+async fn run_tools(_args : Array[String]) -> Int32 {
   let list = @tools.list_tools()
   write_stdout(json_obj([("tools", Json::array(list))]).stringify())
   0
 }
 
 ///|
-fn run_tool_bridge(args : Array[String]) -> Int32 {
+async fn run_tool_bridge(args : Array[String]) -> Int32 {
   let host = match flag_value(args, "--agent") {
     Some(v) => v
     None => "claude-code"
