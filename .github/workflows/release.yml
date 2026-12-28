@@ -52,7 +52,9 @@ jobs:
           "$env:USERPROFILE\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Build native CLI
-        run: moon build --release --target native cmd/context-moon
+        run: |
+          moon update
+          moon build --release --target native cmd/context-moon
 
       - name: Package Windows binary
         if: runner.os == 'Windows'
