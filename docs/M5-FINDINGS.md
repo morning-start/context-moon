@@ -13,7 +13,7 @@
 | `cmd/context-moon/setup_print.mbt` | `setup --print <id>` 手动步骤生成：Claude/Codex/DSH 的本机命令与 JSON steps；只读 |
 | `cmd/context-moon/upgrade.mbt` | `upgrade` CLI：从当前本地源安装/更新 Claude/Codex/DSH 宿主接入；JSON/human 报告、dry-run、失败回滚；不下载 npm 包 |
 | `core/tools/upgrade_tool.mbt` | `ctx_upgrade` 工具：调用本机 `context-moon upgrade`/`setup --remove`，输出升级/卸载表；`mode=uninstall` 时支持 `confirmDelete` 清除项目数据 |
-| `cmd/context-moon/stdio_stub.c` | 读取文本、列出目录、写/删除备份文件的跨平台 CLI stub |
+| `cmd/context-moon/stdio_stub.c` | 仅保留 stdin TTY 探测；文本/目录/备份文件操作已移到 `cli_fs.mbt` 的 `@fs` 封装 |
 | `cmd/context-moon/main.mbt`、`runner.mbt`、`cli.mbt` | 分发 `setup`/`migrate`/`upgrade`；help 增加相应入口 |
 | `hosts/claude-code/.codex-plugin/` | 统一安装包中的 Codex manifest/hooks/MCP；根 `.claude-plugin/marketplace.json` 的 source 因此同时支持 Claude Code 与 Codex |
 | `tests/m5-setup.ps1` | fixture home 下的 list/dry-run/filter/错误/只读不变检查 → `M5_SETUP_OK` |

@@ -1,10 +1,9 @@
 # Linux 测试
 
-> 状态（2026-12-27）：Linux x86_64 已用本地 WSL、本地 Docker 镜像与 GitHub Actions
-> （在 Docker 镜像中）验证。本地 Docker 受本机网络限制，使用
-> `--build-arg BASE_IMAGE=python:3.12-slim` 与缓存的 MoonBit 安装包跑通 30 个单元测试
-> 和 57 项 smoke 检查；CI 验证默认的 Ubuntu 24.04 镜像。macOS 未实测，npm 仍只发布
-> Windows x64 预览。Linux 验证在独立 `test` 分支进行，不改变 `master` 的发布状态。
+> 状态（2026-12-28）：Linux x86_64 已在本地 Docker 镜像中验证：32 个 native 单元测试、
+> C surface ratchet 和 57 项 smoke 检查全部通过；GitHub Actions 使用默认的 Ubuntu 24.04
+> 镜像。macOS 未实测，npm 仍只发布 Windows x64 预览。Linux 验证在独立 `test` 分支进行，
+> 不改变 `master` 的发布状态。
 
 ## 范围
 
@@ -14,8 +13,10 @@ push、指向 `test` 的 pull request 或手动 `workflow_dispatch` 时运行。
 
 Linux 测试包括：
 
+- `moon update`：刷新 MoonBit 包注册表并下载 `moonbitlang/async@0.22.7`；
 - `moon build --target native`：构建仓库内全部 native 包；
-- `moon test --target native`：30 个 native 单元测试；
+- `moon test --target native`：32 个 native 单元测试；
+- `tests/linux/check_c_surface.py`：检查 C 文件/行数 ratchet 基线；
 - `tests/linux/smoke.py`：57 项进程级检查，覆盖：
   - 真实 daemon 与 Unix-domain socket 启动、健康检查；
   - 单实例 `flock` 锁、第二个 daemon 拒绝、清理退出；

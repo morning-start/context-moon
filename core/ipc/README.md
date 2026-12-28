@@ -1,10 +1,11 @@
-# core/ipc — Windows 本机 IPC 传输层
+# core/ipc — 本机 IPC 传输层
 
-M1 任务 3 的产品化传输层：Win32 命名管道（服务端/客户端）、按当前用户 SID 派生的端点与
-互斥体、单实例锁、自动拉起（`CreateProcessW` detached + 参数引用）、以及递归建目录。
+M1 任务 3 的产品化传输层：Windows 命名管道 / POSIX Unix-domain socket（服务端/客户端）、
+按当前用户 SID/uid 派生的端点与锁名称、单实例锁、自动拉起、以及递归建目录。
 本包**只做传输**；NDJSON / RPC 路由由 daemon（M1 任务 4）实现。
-源文件：`ipc_stub.c`（Win32 native-stub）、`ipc.mbt`（错误/端点/底层 FFI）、`server.mbt`、
-`client.mbt`、`singleton.mbt`、`process.mbt`、`fs.mbt`、`ipc_wbtest.mbt`。仅支持 native/Windows。
+源文件：`ipc_stub.c`（平台 IPC/锁/进程/目录的 native-stub）、`ipc.mbt`（key 清洗、端点命名、
+错误码、用户/进程 ID、底层 FFI）、`server.mbt`、`client.mbt`、`singleton.mbt`、`process.mbt`、
+`fs.mbt`、`ipc_wbtest.mbt`。仅支持 native（Windows/Linux）。
 
 ## 最终公开 API（以 `moon info` 生成的 `.mbti` 为准）
 

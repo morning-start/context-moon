@@ -15,6 +15,9 @@ moon version --all
 echo "=== C surface ratchet ==="
 python3 tests/linux/check_c_surface.py
 
+echo "=== Update MoonBit package registry ==="
+moon update
+
 echo "=== Build all native packages ==="
 moon build --target native
 

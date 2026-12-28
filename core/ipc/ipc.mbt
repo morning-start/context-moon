@@ -114,11 +114,6 @@ pub fn win32_error_text(code : Int32) -> String {
 }
 
 ///|
-fn host_is_windows() -> Bool {
-  is_windows_host()
-}
-
-///|
 #cfg(platform="windows")
 fn is_windows_host() -> Bool {
   true
@@ -132,7 +127,7 @@ fn is_windows_host() -> Bool {
 
 ///|
 pub fn is_windows() -> Bool {
-  host_is_windows()
+  is_windows_host()
 }
 
 ///|
