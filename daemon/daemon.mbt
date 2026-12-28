@@ -1,16 +1,4 @@
 ///|
-#borrow(path, text)
-extern "c" fn cm_daemon_append_raw(path : Bytes, text : Bytes) = "cm_daemon_append"
-
-///|
-#borrow(path)
-extern "c" fn cm_daemon_file_size_raw(path : Bytes) -> Int64 = "cm_daemon_file_size"
-
-///|
-#borrow(path, text)
-extern "c" fn cm_daemon_write_file_raw(path : Bytes, text : Bytes) = "cm_daemon_write_file"
-
-///|
 extern "c" fn cm_daemon_idle_start_raw(ms : Int32) = "cm_daemon_idle_start"
 
 ///|
@@ -60,9 +48,18 @@ pub fn data_root() -> String {
 }
 
 ///|
-fn log_line(message : String) -> Unit {
+async fn log_line(message : String) -> Unit noraise {
   let path = data_root() + "/context-moon/logs/daemon.log"
-  cm_daemon_append_raw(@utf8.encode(path), @utf8.encode(message))
+  @fs.write_file(
+    path,
+    message + "\n",
+    create_mode=OpenOrCreate,
+    append=true,
+    sync=NoSync,
+    permission=0o600,
+  ) catch {
+    _ => ()
+  }
 }
 
 ///|
@@ -166,10 +163,14 @@ async fn open_project(
     "/context-moon-" +
     @ipc.process_id().to_string() +
     ".pid"
-  cm_daemon_write_file_raw(
-    @utf8.encode(owner_file),
-    @utf8.encode(@ipc.process_id().to_string()),
-  )
+  @fs.write_file(
+    owner_file,
+    @ipc.process_id().to_string(),
+    sync=NoSync,
+    permission=0o600,
+  ) catch {
+    _ => ()
+  }
   match store_cache.get(project.project_key) {
     Some(store) => {
       log_line("store pool hit " + project.project_key)
@@ -757,7 +758,10 @@ async fn handle_hook_post(
 const READ_DENY_BYTES : Int64 = 16384
 
 ///|
-fn handle_hook_pre(payload : Json, cwd : String) -> String raise DaemonError {
+async fn handle_hook_pre(
+  payload : Json,
+  cwd : String,
+) -> String raise DaemonError {
   let map = match payload {
     Json::Object(m) => m
     _ => raise DaemonError("payload must be an object")
@@ -787,7 +791,7 @@ fn handle_hook_pre(payload : Json, cwd : String) -> String raise DaemonError {
     path.has_prefix("/") || path.has_prefix("\\")
   }
   let full = if is_abs { path } else { cwd + "/" + path }
-  let size = cm_daemon_file_size_raw(@utf8.encode(full))
+  let size = @fs.file_size(full) catch { _ => -1L }
   if size <= READ_DENY_BYTES {
     return json_obj([("decision", Json::string("allow"))]).stringify()
   }

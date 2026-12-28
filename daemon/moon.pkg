@@ -6,6 +6,7 @@ options(
 
 import {
   "moonbitlang/async",
+  "moonbitlang/async/fs",
   "morning-start/context-moon/core/project",
   "morning-start/context-moon/core/store",
   "morning-start/context-moon/core/index",
