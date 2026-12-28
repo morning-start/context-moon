@@ -11,39 +11,54 @@
 ## 性能对比
 
 以下数据来自同一台机器、同一仓库、同一负载，比较本实现与官方 `context-mode@2.2.25`。
+本轮（2026-12-28）在 MoonBit 迁移后的当前代码上重新采样。
 
 - 环境：Windows 11 LTSC、AMD Ryzen 7 7840HS、31.2 GB RAM、Node `v26.13.1`
 - 官方：`npm install --prefix _build/bench-official context-mode@2.2.25`
-- 结果日期：2026-12-26
+- 结果日期：2026-12-28
 
 ### Hook：PostToolUse 大输出
 
-负载为一次 189,201 字节的 Bash 输出；3 次预热，12 次采样；时间包含进程启动，官方每次调用启动一个 Node 进程，本实现连接常驻 daemon。
+负载为一次 189,201 字节的 Bash 输出；3 次预热，12 次采样；时间包含进程启动，
+官方每次调用启动一个 Node 进程，本实现连接常驻 daemon。
 
 | 引擎 | p50 | p95 | 每次 hook 的内存 |
 | --- | ---: | ---: | ---: |
-| **context-moon** | **199.7 ms** | **232.1 ms** | **24.4 MB**（CLI 峰值 10.7 + 共享 daemon 13.7） |
-| context-mode@2.2.25 | 293.0 ms | 308.6 ms | 59.4 MB（Node hook 进程峰值） |
-| 改善 | **1.47× 更快** | 低约 25% | **低 59.0%（2.44× 更低）** |
+| **context-moon** | **201.6 ms** | **231.9 ms** | **29.8 MB**（CLI 峰值 12.0 + 共享 daemon 17.8） |
+| context-mode@2.2.25 | 277.4 ms | 290.6 ms | 43.9 MB（Node hook 进程峰值） |
+| 改善 | **1.38× 更快** | **1.25× 更快** | **低 32%（1.47× 更低）** |
 
-结论：这个最常见的 hook 路径中，本实现每次少约 93 ms，内存约为官方的 41%。
+结论：这个最常见的 hook 路径中，本实现每次少约 76 ms，内存约为官方的 68%。
 
 ### MCP 工具：持久进程内调用
 
-内容为 46,889 字节；2 轮预热后做 8 轮完整 `index → search → resume → stats → doctor → purge` 循环。时间不含进程启动，内存为预热后的工作集（本实现包含 MCP 进程 + 共享 daemon，官方为其 MCP server）。
+内容为 46,889 字节；2 轮预热后做 8 轮完整 `index → search → resume → stats → doctor → purge`
+循环。时间不含进程启动，内存为预热后的工作集（本实现包含 MCP 进程 + 共享 daemon，
+官方为其 MCP server）。
 
 | 操作 | context-moon p50 / p95 | 官方 p50 / p95 | 对比 |
 | --- | ---: | ---: | --- |
-| `ctx_index` | 34.9 / 47.2 ms | 32.4 / 37.2 ms | 官方快 1.08×（差约 2.5 ms） |
-| `ctx_search` | 5.0 / 6.3 ms | 12.9 / 15.2 ms | **本实现快 2.59×** |
-| `ctx_resume` | 2.3 / 2.9 ms | 7.2 / 8.6 ms | **本实现快 3.07×** |
-| `ctx_stats` | 6.1 / 7.0 ms | 6.2 / 8.7 ms | 基本持平（1.02×） |
-| `ctx_doctor` | 24.8 / 31.7 ms | 1321.1 / 1370.2 ms | 本实现快 53×（口径不同，见下） |
-| `ctx_purge` | 53.1 / 70.0 ms | 20.3 / 33.1 ms | 官方快 2.61× |
+| `ctx_index` | 24.5 / 40.2 ms | 27.9 / 38.2 ms | p50 快 1.14×；p95 慢约 5%，总体接近持平 |
+| `ctx_search` | 4.3 / 5.0 ms | 10.2 / 12.0 ms | **本实现快 2.35×** |
+| `ctx_resume` | 1.7 / 1.9 ms | 4.7 / 6.4 ms | **本实现快 2.77×** |
+| `ctx_stats` | 4.2 / 4.7 ms | 4.8 / 7.8 ms | **本实现快 1.16×** |
+| `ctx_doctor` | 18.7 / 22.2 ms | 1500.9 / 1599.4 ms | 约快 80×，但口径不同，见下 |
+| `ctx_purge` | 40.7 / 43.5 ms | 27.5 / 30.0 ms | **官方快 1.48×** |
 
-MCP 常驻内存：**context-moon 27.2–28.5 MB**，官方 **62.5 MB**，约低 **55%**。
+MCP 常驻内存：**context-moon 29.2 MB**，官方 **47.2 MB**，约低 **38%**（低 1.61×）。
 
-口径说明：`ctx_doctor` 不是完全同口径——官方还会检查宿主安装、配置、hooks 等；本实现当前主要检查数据库。`ctx_index` 已改为复用 prepared statement 和 `sqlite3_last_insert_rowid`，从 41.3 ms 降到 34.9 ms，与官方差距缩到约 2.5 ms；`ctx_purge` 仍慢，主要成本是每次 purge 都做三个 FTS5 `integrity-check`。这两项没有被包装成“全面领先”。
+### 为什么有慢项
+
+- **`ctx_purge` 比官方慢约 1.48×（40.7 vs 27.5 ms）**：主要原因是本实现每次 purge 都在事务内对
+  `chunks`、`chunks_tri`、`line_units` 三张 FTS5 表执行 `integrity-check`；同时删除路径会先
+  `SELECT` 出所有 chunk，再按行循环执行 trigram `delete` 和 `DELETE FROM chunks WHERE rowid = ?`。
+  官方 source purge 使用集合式 `INSERT ... SELECT` + `DELETE ... WHERE`，且不做这些 FTS 完整性检查。
+  这是当前最明确、可解释的性能落后项。
+- **`ctx_index` p95 比官方慢约 5%（40.2 vs 38.2 ms）**：绝对差约 2 ms；本轮只有 8 个样本，
+  且 p50 本实现反而快 1.14×，因此目前按采样波动看待，不据此推断结构性问题。
+- **`ctx_doctor` 不是同口径对比**：官方还会检查宿主安装、配置、hooks 等，本实现当前主要检查数据库，
+  所以本实现的约 80× 不能解读为数据库诊断性能的通用倍数。
+- `ctx_search`、`ctx_resume`、`ctx_stats` 本实现更快；hook 路径和常驻内存本实现也更好。
 
 ### 复现
 
@@ -54,6 +69,27 @@ node bench\compare-mcp.mjs
 ```
 
 脚本：[bench/compare-hooks.ps1](bench/compare-hooks.ps1)、[bench/compare-mcp.mjs](bench/compare-mcp.mjs)。
+
+## 官方测试对照（摘要）
+
+官方 `context-mode@2.2.25` 的测试规模远大于本仓库当前 gate。下面只列已检查的 6 个官方测试文件，
+合计 **819 个测试**；这不是官方测试总数。本仓库用黑盒 CLI/MCP/DSH fixture 和进程级 gate 复刻行为，
+不能直接运行官方的白盒 TypeScript 测试。详细差异见 [OFFICIAL-TESTS.md](docs/OFFICIAL-TESTS.md)。
+
+| 能力域 | 官方测试（示例） | 官方测试数 | 本仓库对应验证 | 状态 |
+| --- | --- | ---: | --- | --- |
+| Hook 运行时：事件、替换、失败、提示一次、toolerr | `prd10-hooks-runtime.test.mjs` | 224 | [m3-hooks.ps1](tests/m3-hooks.ps1)、[m3-upstream-replay.ps1](tests/m3-upstream-replay.ps1) | ◐ 主链路对齐；`cost`/`decision` 等未补齐 |
+| 命令与输出拦截 | `0008-enforcement.test.mjs` | 187 | [m3-hooks.ps1](tests/m3-hooks.ps1)、[m2-gate.ps1](tests/m2-gate.ps1)、[m4-exec.ps1](tests/m4-exec.ps1) | ◐ 核心阈值与大输出覆盖；命令解析/危险策略未全复刻 |
+| 宿主配置：合并、BOM/CRLF、JSONC/TOML、原子写 | `0019-host-config.test.mjs` | 103 | [m5-setup.ps1](tests/m5-setup.ps1)、[m5-migrate.ps1](tests/m5-migrate.ps1)、[m5-codex-setup.ps1](tests/m5-codex-setup.ps1)、[m5-dsh-setup.ps1](tests/m5-dsh-setup.ps1) | ◐ 主链路已实现；配置合并细节未全对齐 |
+| 11 宿主适配器 | `0020-adapters.test.mjs` | 216 | [m3-hooks.ps1](tests/m3-hooks.ps1)、[m3-upstream-replay.ps1](tests/m3-upstream-replay.ps1)、[m3-dsh.ps1](tests/m3-dsh.ps1) | ◐ 只支持 Claude Code/Codex/DSH 三宿主 |
+| 安装闸门：Pi/Copilot/Claude | `0020-gates-pi-copilot-claude.test.mjs` | 57 | [m5-setup.ps1](tests/m5-setup.ps1)、[m5-claude-install-sandbox.ps1](tests/m5-claude-install-sandbox.ps1)、[m5-upgrade.ps1](tests/m5-upgrade.ps1) | ◐ Pi 已移除，未支持 Copilot |
+| 各宿主 hooks 写入/信任/doctor | `0020-hooks-all.test.mjs` | 32 | [m5-setup.ps1](tests/m5-setup.ps1)、[m3-claude-sandbox.ps1](tests/m3-claude-sandbox.ps1)、[m3-dsh-sandbox.ps1](tests/m3-dsh-sandbox.ps1) | ◐ 三宿主主链路，非完整宿主矩阵 |
+| 插件打包、检索、生命周期、并发、upgrade、沙箱 | `0020-plugins.test.mjs`、`prd8-index-search.test.mjs` 等 | 未单列 | [m3-tools.ps1](tests/m3-tools.ps1)、[m2-stress.ps1](tests/m2-stress.ps1)、[m4-exec.ps1](tests/m4-exec.ps1)、[m5-upgrade.ps1](tests/m5-upgrade.ps1) | ◐ 核心检索/压力/执行/升级/DSH 沙箱 |
+| 核心 daemon/store/RPC/session/index/search/purge/doctor | 分散在官方测试 | 未单列 | [m1-gate.ps1](tests/m1-gate.ps1)、[m2-gate.ps1](tests/m2-gate.ps1)、[m2-completion.ps1](tests/m2-completion.ps1)、[m2-stress.ps1](tests/m2-stress.ps1) + 32 个 native 单元测试 | ✅ 本仓库核心范围 |
+| `ctx_execute` / `ctx_batch` | 官方 runtime/URL 探测分散 | 未单列 | [m4-exec.ps1](tests/m4-exec.ps1)、[smoke.py](tests/linux/smoke.py) | ◐ 基础执行/超时/进程树/索引/批处理；非全部运行时与 URL |
+| `setup` / `migrate` / `upgrade` / `ctx_upgrade` | 部分包含在宿主配置/安装测试 | 未单列 | [m5-setup.ps1](tests/m5-setup.ps1)、[m5-migrate.ps1](tests/m5-migrate.ps1)、[m5-upgrade.ps1](tests/m5-upgrade.ps1) | ◐ 主路径已实现；配置合并细节未全复刻 |
+
+说明：✅ 表示本仓库对应范围有通过的 gate；◐ 表示只覆盖主链路或部分行为，不代表已完整复刻官方测试。
 
 ## 主要目标
 
