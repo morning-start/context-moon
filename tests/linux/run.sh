@@ -12,6 +12,9 @@ uname -a
 cat /etc/os-release | head -3
 moon version --all
 
+echo "=== C surface ratchet ==="
+python3 tests/linux/check_c_surface.py
+
 echo "=== Build all native packages ==="
 moon build --target native
 

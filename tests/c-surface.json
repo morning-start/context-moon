@@ -1,0 +1,25 @@
+{
+  "ignore_dirs": [
+    ".git",
+    ".mooncakes",
+    "_build",
+    "node_modules",
+    "target"
+  ],
+  "exempt": [
+    "core/sqlite/sqlite3.c"
+  ],
+  "files": {
+    "cmd/context-moon/stdio_stub.c": 261,
+    "core/exec/stub.c": 1200,
+    "core/ipc/ipc_stub.c": 1793,
+    "core/project/shim.c": 453,
+    "core/sqlite/amalgamation.c": 6,
+    "core/sqlite/shim.c": 130,
+    "core/tools/stub.c": 66,
+    "daemon/stub.c": 481,
+    "spike/ipc_core_probe/probe_stub.c": 5,
+    "spike/ipc_probe/ipc_stub.c": 583,
+    "spike/rpc_probe/stub.c": 41
+  }
+}
