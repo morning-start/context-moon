@@ -2,8 +2,7 @@
 
 > 状态（2026-12-28）：Linux x86_64 已在本地 Docker 镜像中验证：32 个 native 单元测试、
 > C surface ratchet 和 57 项 smoke 检查全部通过；GitHub Actions 使用默认的 Ubuntu 24.04
-> 镜像。macOS 未实测，npm 仍只发布 Windows x64 预览。Linux 验证先在独立 `test` 分支
-> 完成，并已并入 `master`；不会自动改变 npm 的 Windows 预览发布范围。
+> 镜像。macOS 未实测。Linux 验证先在独立 `test` 分支完成，并已并入 `master`。
 
 ## 范围
 
@@ -71,7 +70,7 @@ Docker 容器不会自动继承 Windows 的“系统代理”；镜像拉取由 
 - macOS 未实测；没有 macOS 制品。
 - 真实 Claude Code / Codex / DSH 宿主安装、hooks 触发和完整模型回合未在 Linux 上执行；
   Linux 只验证了 `setup --list --json` 和入口层协议。
-- Linux 二进制归档和 `install.sh` 已实现；npm 包仍只声明 Windows x64，且 npm 不是推荐渠道。
+- Linux 二进制归档和 `install.sh` 已实现；不需要 npm。
 - 旧的 `spike/ipc_probe` 是 Windows M0 spike；POSIX 编译只提供占位实现，
   Linux 生产 IPC 走 `core/ipc`，由 `tests/linux` 覆盖。
 - 跨用户 peer-credential 拒绝只实现并做了权限检查，未在第二个 Linux 用户下实测。

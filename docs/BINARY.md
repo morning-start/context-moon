@@ -153,6 +153,6 @@ context-moon setup --remove --agents dsh --profile <profile> --yes
 
 然后删除安装目录，并移除 `PATH` 中对应的 `bin` 路径。
 
-## 与 npm 的关系
+## 依赖说明
 
-二进制发布是推荐渠道。npm 包只作为历史/兼容渠道保留；二进制安装不依赖 npm，也不需要联网下载 Node 依赖。DSH 宿主本身需要 Node.js，这不是 `context-moon` 的额外要求。
+安装和运行 `context-moon` 本身不需要 npm，也不需要下载 Node 依赖。DSH 宿主本身需要 Node.js，这不是 `context-moon` 的额外要求。
