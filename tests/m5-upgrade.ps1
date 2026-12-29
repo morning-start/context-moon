@@ -74,7 +74,7 @@ $r = RunExe @('upgrade', '--agents', 'dsh', '--profile', $profile, '--yes', '--j
 $obj = LastJson $r.text 'upgrade dsh apply'
 Check ($r.code -eq 0 -and $obj.ok -eq $true -and $obj.agents[0].outcome -eq 'installed') 'upgrade installs the DSH bundle'
 $pkg = Get-Content -Raw -LiteralPath (Join-Path $env:DSH_HOME "profiles\$profile\package.json") | ConvertFrom-Json
-Check ($pkg.dependencies.'@context-moon/dsh-plugin' -match 'hosts/dsh' -and @($pkg.dsh.profile.bundles) -contains '@context-moon/dsh-plugin') 'upgrade leaves the DSH dependency and bundle registered'
+Check ($pkg.dependencies.'@morning-start/dsh-context-moon' -match 'hosts/dsh' -and @($pkg.dsh.profile.bundles) -contains '@morning-start/dsh-context-moon') 'upgrade leaves the DSH dependency and bundle registered'
 $r = RunExe @('upgrade', '--agents', 'dsh', '--profile', $profile, '--yes', '--json')
 $obj = LastJson $r.text 'upgrade dsh second apply'
 Check ($r.code -eq 0 -and $obj.ok -eq $true -and $obj.agents[0].outcome -eq 'updated') 'upgrade refreshes an installed DSH bundle'

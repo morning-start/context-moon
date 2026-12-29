@@ -48,8 +48,8 @@ try {
   $obj = LastJsonLine $r.text 'dsh setup repair'
   Check ($r.code -eq 0 -and $obj.ok -eq $true -and $obj.host -eq 'dsh' -and $obj.outcome -eq 'installed') 'dsh setup --repair installs the bundle'
   $pkg = ReadPackage (Join-Path $tmp "profiles\$profile")
-  Check ($pkg.dependencies.'@context-moon/dsh-plugin' -match 'hosts/dsh') 'dsh profile dependency points at hosts/dsh'
-  Check (@($pkg.dsh.profile.bundles) -contains '@context-moon/dsh-plugin') 'dsh profile bundle list includes context-moon'
+  Check ($pkg.dependencies.'@morning-start/dsh-context-moon' -match 'hosts/dsh') 'dsh profile dependency points at hosts/dsh'
+  Check (@($pkg.dsh.profile.bundles) -contains '@morning-start/dsh-context-moon') 'dsh profile bundle list includes context-moon'
   $dump = DumpConfig $profile
   Check ($dump -match 'id: context-moon') 'installed dsh profile composes the context-moon row'
 
@@ -61,7 +61,7 @@ try {
   $obj = LastJsonLine $r.text 'dsh setup remove'
   Check ($r.code -eq 0 -and $obj.ok -eq $true -and $obj.outcome -eq 'removed') 'dsh setup --remove uninstalls the bundle'
   $pkg = ReadPackage (Join-Path $tmp "profiles\$profile")
-  Check ($null -eq $pkg.dependencies.'@context-moon/dsh-plugin' -and @($pkg.dsh.profile.bundles) -notcontains '@context-moon/dsh-plugin') 'dsh remove drops dependency and bundle entry'
+  Check ($null -eq $pkg.dependencies.'@morning-start/dsh-context-moon' -and @($pkg.dsh.profile.bundles) -notcontains '@morning-start/dsh-context-moon') 'dsh remove drops dependency and bundle entry'
   $dump = DumpConfig $profile
   Check ($dump -notmatch 'id: context-moon') 'removed dsh profile no longer composes context-moon'
 
@@ -81,20 +81,20 @@ try {
   $obj = LastJsonLine $r.text 'dsh setup legacy guard'
   Check ($r.code -eq 1 -and $obj.ok -eq $false -and $obj.outcome -eq 'legacy-entries') 'dsh setup --repair refuses legacy dependencies'
   $pkg = ReadPackage $legacyDir
-  Check ($null -eq $pkg.dependencies.'@context-moon/dsh-plugin') 'dsh legacy guard installs nothing'
+  Check ($null -eq $pkg.dependencies.'@morning-start/dsh-context-moon') 'dsh legacy guard installs nothing'
 
   $r = RunExe @('migrate', '--agents', 'dsh', '--profile', $legacyProfile, '--json')
   $obj = LastJsonLine $r.text 'dsh migrate preview'
   Check ($r.code -eq 0 -and $obj.ok -eq $true -and $obj.outcome -eq 'preview' -and @($obj.steps | Where-Object { $_ -match 'context-mode' }).Count -ge 1) 'dsh migrate previews the legacy package replacement'
   $pkg = ReadPackage $legacyDir
-  Check ($pkg.dependencies.'context-mode' -eq '1.0.0' -and $null -eq $pkg.dependencies.'@context-moon/dsh-plugin') 'dsh migrate preview changes nothing'
+  Check ($pkg.dependencies.'context-mode' -eq '1.0.0' -and $null -eq $pkg.dependencies.'@morning-start/dsh-context-moon') 'dsh migrate preview changes nothing'
 
   $r = RunExe @('migrate', '--agents', 'dsh', '--profile', $legacyProfile, '--yes', '--json')
   $obj = LastJsonLine $r.text 'dsh migrate apply'
   Check ($r.code -eq 0 -and $obj.ok -eq $true -and $obj.outcome -eq 'migrated') 'dsh migrate replaces the legacy context-mode package'
   $pkg = ReadPackage $legacyDir
   Check ($null -eq $pkg.dependencies.'context-mode' -and @($pkg.dsh.profile.bundles) -notcontains 'context-mode') 'dsh migrate removes the legacy dependency and bundle'
-  Check ($pkg.dependencies.'@context-moon/dsh-plugin' -match 'hosts/dsh' -and @($pkg.dsh.profile.bundles) -contains '@context-moon/dsh-plugin') 'dsh migrate installs the companion bundle'
+  Check ($pkg.dependencies.'@morning-start/dsh-context-moon' -match 'hosts/dsh' -and @($pkg.dsh.profile.bundles) -contains '@morning-start/dsh-context-moon') 'dsh migrate installs the companion bundle'
 
   $r = RunExe @('migrate', '--agents', 'dsh', '--profile', $legacyProfile, '--yes', '--json')
   $obj = LastJsonLine $r.text 'dsh migrate second run'

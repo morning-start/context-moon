@@ -843,7 +843,7 @@ async fn migrate_dsh(profile : String, preview : Bool, as_json : Bool) -> Int32 
   let needs_add = !state.dependency || !state.bundle
   steps.push("dsh plugin remove: context-mode")
   if needs_add {
-    steps.push("dsh plugin add: @context-moon/dsh-plugin")
+    steps.push("dsh plugin add: @morning-start/dsh-context-moon")
   }
   if preview {
     migrate_report("dsh", preview, "preview", true, steps, "", as_json)
@@ -887,7 +887,7 @@ async fn migrate_dsh(profile : String, preview : Bool, as_json : Bool) -> Int32 
     let after = setup_dsh_state(profile_dir)
     if !after.dependency || !after.bundle {
       raise SetupError(
-        "@context-moon/dsh-plugin is not registered after DSH migration",
+        "@morning-start/dsh-context-moon is not registered after DSH migration",
       )
     }
     if after.legacy_context_mode || after.legacy_provider {
@@ -901,7 +901,7 @@ async fn migrate_dsh(profile : String, preview : Bool, as_json : Bool) -> Int32 
       if added_ours {
         let _ = setup_run_tool(
           dsh,
-          ["plugin", "--profile", profile, "remove", "@context-moon/dsh-plugin"],
+          ["plugin", "--profile", profile, "remove", "@morning-start/dsh-context-moon"],
           cwd,
           [("DSH_HOME", dsh_home)],
         )

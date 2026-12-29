@@ -1,6 +1,6 @@
 name: Release DSH plugin
 
-# The DSH companion plugin is published from hosts/dsh/ as @context-moon/dsh-plugin.
+# The DSH companion plugin is published from hosts/dsh/ as @morning-start/dsh-context-moon.
 # Its tags are distinct from the root v* tags that build the native binaries.
 #
 #   git tag dsh-v0.1.0 && git push origin dsh-v0.1.0

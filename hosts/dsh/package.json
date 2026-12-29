@@ -1,5 +1,5 @@
 {
-  "name": "@context-moon/dsh-plugin",
+  "name": "@morning-start/dsh-context-moon",
   "version": "0.1.0",
   "description": "Context Moon companion plugin for DeepSeek Harness: ctx_* tools plus large-output hooks backed by the shared context-moon engine.",
   "type": "module",

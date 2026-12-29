@@ -661,7 +661,7 @@ async fn setup_dsh_state(
     Some(Json::Object(deps)) =>
       for entry in deps.to_array() {
         let key = entry.0.to_lower()
-        if key == "@context-moon/dsh-plugin" {
+        if key == "@morning-start/dsh-context-moon" {
           dependency = true
         }
         if key == "context-mode" {
@@ -685,7 +685,7 @@ async fn setup_dsh_state(
                 match item {
                   Json::String(name) => {
                     let lower = name.to_lower()
-                    if name == "@context-moon/dsh-plugin" {
+                    if name == "@morning-start/dsh-context-moon" {
                       bundle = true
                     }
                     if lower == "context-mode" {
@@ -820,7 +820,7 @@ async fn setup_dsh_apply(profile : String, as_json : Bool) -> Int32 {
       cwd,
     )
     installed = true
-    steps.push("dsh plugin add: @context-moon/dsh-plugin")
+    steps.push("dsh plugin add: @morning-start/dsh-context-moon")
     let after = setup_dsh_state(profile_dir)
     if !after.dependency || !after.bundle {
       raise SetupError("DSH plugin was not registered in the profile")
@@ -833,7 +833,7 @@ async fn setup_dsh_apply(profile : String, as_json : Bool) -> Int32 {
       if installed {
         let _ = setup_run_tool(
           dsh,
-          ["plugin", "--profile", profile, "remove", "@context-moon/dsh-plugin"],
+          ["plugin", "--profile", profile, "remove", "@morning-start/dsh-context-moon"],
           cwd,
           [("DSH_HOME", dsh_home)],
         )
@@ -903,11 +903,11 @@ async fn setup_dsh_remove(profile : String, as_json : Bool) -> Int32 {
   try {
     let _ = setup_dsh_ok(
       dsh,
-      ["plugin", "--profile", profile, "remove", "@context-moon/dsh-plugin"],
+      ["plugin", "--profile", profile, "remove", "@morning-start/dsh-context-moon"],
       dsh_home,
       cwd,
     )
-    steps.push("dsh plugin remove: @context-moon/dsh-plugin")
+    steps.push("dsh plugin remove: @morning-start/dsh-context-moon")
     let after = setup_dsh_state(profile_dir)
     if after.dependency || after.bundle {
       raise SetupError("DSH plugin is still registered after remove")

@@ -1,10 +1,10 @@
 # Context Mode — DSH companion plugin
 
-This is the context-moon-owned DSH bundle (`@context-moon/dsh-plugin`, row id `context-moon`).
+This is the context-moon-owned DSH bundle (`@morning-start/dsh-context-moon`, row id `context-moon`).
 It is a companion plugin for this repository and is independent of `dsh-context-enhance`: it does not
 register an enhance provider, does not read enhance configuration, and does not share enhance pipelines.
 
-The package is published to npm as [`@context-moon/dsh-plugin`](https://www.npmjs.com/package/@context-moon/dsh-plugin).
+The package is published to npm as [`@morning-start/dsh-context-moon`](https://www.npmjs.com/package/@morning-start/dsh-context-moon).
 The same contents ship in the binary release archive under `hosts/dsh/`, and `context-moon setup/upgrade`
 can install it from that local directory. The bundle is deliberately **host-scoped**: its single `insert`
 row mounts in every DSH preset so the `ctx_*` tools and tool hooks are available in every session.
@@ -54,7 +54,7 @@ row mounts in every DSH preset so the `ctx_*` tools and tool hooks are available
 Install from npm into a DSH profile:
 
 ```powershell
-dsh plugin --profile <profile> add @context-moon/dsh-plugin
+dsh plugin --profile <profile> add @morning-start/dsh-context-moon
 ```
 
 You can also install it from **Plugins → Add plugin**. From a context-moon release archive, run

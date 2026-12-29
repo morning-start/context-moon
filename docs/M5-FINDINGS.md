@@ -43,10 +43,10 @@
   - 失败时反向移除 CLI 状态并恢复 `config.toml`/`hooks.json`/插件登记备份。
 - `setup --repair --agents dsh --profile <name> --yes [--json]`：
   - `--profile` 必须是已存在的简单 profile 名（拒绝路径分隔符/`..`）；不能借 setup 隐式创建 profile。
-  - 通过 `dsh plugin --profile <name> add <repo>/hosts/dsh` 安装 `@context-moon/dsh-plugin`，并检查 profile `package.json` 的 dependency 与 `dsh.profile.bundles`。
+  - 通过 `dsh plugin --profile <name> add <repo>/hosts/dsh` 安装 `@morning-start/dsh-context-moon`，并检查 profile `package.json` 的 dependency 与 `dsh.profile.bundles`。
 - profile 中存在 `context-mode` dependency/bundle 时以 `legacy-entries` 拒绝并提示先运行 `migrate --agents dsh --profile <name> --yes`；存在 `dsh-context-enhance` provider 时也拒绝，且 `migrate` 不会自动改写该外部 provider 路线。
   - 失败时反向移除 bundle 并恢复 profile 的 `package.json`、`cordis.patch.yml`、`cordis.yml`、`pnpm-lock.yaml` 备份。
-- `setup --remove` 对 Claude Code/Codex 只移除指向当前仓库的 marketplace/plugin；对 DSH 只移除当前 profile 中的 `@context-moon/dsh-plugin`；不存在时幂等 `already-absent`。
+- `setup --remove` 对 Claude Code/Codex 只移除指向当前仓库的 marketplace/plugin；对 DSH 只移除当前 profile 中的 `@morning-start/dsh-context-moon`；不存在时幂等 `already-absent`。
 - apply/remove 强制要求 `--yes` 和显式 agent（Claude/Codex/DSH）；Pi 已从支持宿主中移除。DSH 必须带 `--profile`；`--profile` 对其他 agent 无效。`--json` 输出包含 `command`、`mode`、`host`、`ok`、`outcome`、`steps`、`error`。
 
 ## 3. 显式迁移命令

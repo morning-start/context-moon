@@ -639,7 +639,7 @@ async fn upgrade_dsh(profile : String, dry_run : Bool) -> UpgradeAgentResult {
   } else {
     "install"
   }
-  steps.push("dsh plugin " + action + ": @context-moon/dsh-plugin")
+  steps.push("dsh plugin " + action + ": @morning-start/dsh-context-moon")
   if dry_run {
     return { id, ok: true, outcome: "preview", steps, error: "", }
   }
@@ -658,7 +658,7 @@ async fn upgrade_dsh(profile : String, dry_run : Bool) -> UpgradeAgentResult {
     let after = setup_dsh_state(profile_dir)
     if !after.dependency || !after.bundle {
       raise SetupError(
-        "@context-moon/dsh-plugin is not registered after upgrade",
+        "@morning-start/dsh-context-moon is not registered after upgrade",
       )
     }
     outcome = if was_installed { "updated" } else { "installed" }
@@ -669,7 +669,7 @@ async fn upgrade_dsh(profile : String, dry_run : Bool) -> UpgradeAgentResult {
       if !was_installed {
         let _ = setup_run_tool(
           dsh,
-          ["plugin", "--profile", profile, "remove", "@context-moon/dsh-plugin"],
+          ["plugin", "--profile", profile, "remove", "@morning-start/dsh-context-moon"],
           cwd,
           [("DSH_HOME", dsh_home)],
         )

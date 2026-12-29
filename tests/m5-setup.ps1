@@ -38,7 +38,7 @@ command = "context-moon"
 args = ["mcp", "--agent", "codex"]
 '@
 Set-Content -Path (Join-Path $homeDir '.codex\config.toml') -Encoding UTF8 -Value $codexConfig
-Set-Content -Path (Join-Path $homeDir '.dsh\profiles\desktop\package.json') -Encoding UTF8 -Value '{"dependencies":{"@context-moon/dsh-plugin":"link:E:/context-moon/hosts/dsh"}}'
+Set-Content -Path (Join-Path $homeDir '.dsh\profiles\desktop\package.json') -Encoding UTF8 -Value '{"dependencies":{"@morning-start/dsh-context-moon":"link:E:/context-moon/hosts/dsh"}}'
 Set-Content -Path (Join-Path $homeDir '.dsh\profiles\acp\package.json') -Encoding UTF8 -Value '{"dependencies":{"context-mode":"1.0.0"}}'
 
 $env:CONTEXT_MOON_SETUP_HOME = $homeDir

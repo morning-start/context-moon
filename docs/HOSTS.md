@@ -72,7 +72,7 @@
 
 #### 3.3.1 本仓库的 context-moon 伴生插件（`hosts/dsh/`）
 
-- 本仓库直接维护一个独立的 DSH 插件包（`@context-moon/dsh-plugin`，行 id `context-moon`），是 context-moon 自带的 DSH 伴生插件。它和 `dsh-context-enhance` 没有关联：不 import enhance、不读 enhance 配置、不注册 enhance 的 provider/pipeline/设置面，也不把本文件下面的 enhance 路线当作设计约束。
+- 本仓库直接维护一个独立的 DSH 插件包（`@morning-start/dsh-context-moon`，行 id `context-moon`），是 context-moon 自带的 DSH 伴生插件。它和 `dsh-context-enhance` 没有关联：不 import enhance、不读 enhance 配置、不注册 enhance 的 provider/pipeline/设置面，也不把本文件下面的 enhance 路线当作设计约束。
 - 形态：DSH bundle（`package.json` + `cordis.patch.yml` + `index.js` + `locale/` + `icon.svg`），一个 bundle 行插入当前 profile。
 - 已实现：直接注册 9 个 `ctx_*` 工具（`ctx_execute`/`ctx_batch`/`ctx_index`/`ctx_search`/`ctx_resume`/`ctx_stats`/`ctx_doctor`/`ctx_upgrade`/`ctx_purge`）；`tools/pre-execute` → `context-moon hook --agent dsh` 大文件整读拒绝；`tools/post-execute` → 大文本结果替换指针，非文本结果只索引不替换；工具执行和 hook 都走本机 `context-moon` CLI 桥。
 - 身份：DSH `exec.agent.id` 作为 session；`workingDirectory.ensure(agent, signal)` 作为项目根/cwd；不猜会话，不读模型参数。

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "standard": 2,
-  "description": "Project checks for @context-moon/dsh-plugin (host scope). Run them with the dsh_project_check tool, or with scripts/check-project.mjs from dsh-plugin-creator.",
+  "description": "Project checks for @morning-start/dsh-context-moon (host scope). Run them with the dsh_project_check tool, or with scripts/check-project.mjs from dsh-plugin-creator.",
   "rules": [
     {
       "id": "docs:links",

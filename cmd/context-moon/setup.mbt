@@ -360,7 +360,7 @@ fn setup_usage() -> String {
     "", "Apply/remove (run from the repository root):", "  --repair      install the local plugin/bundle for the selected agent",
     "  --remove      remove the local plugin/bundle for the selected agent", "  --yes         confirm apply/remove (required in this build)",
     "", "Claude Code and Codex use the local marketplace/plugin route; DSH installs the",
-    "local @context-moon/dsh-plugin bundle into an existing --profile.",
+    "local @morning-start/dsh-context-moon bundle into an existing --profile.",
   ].join("\n")
 }
 

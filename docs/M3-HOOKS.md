@@ -11,7 +11,7 @@
 | `.claude-plugin/marketplace.json` | 根目录 Claude marketplace 清单：name `context-mode`，插件 source `./hosts/claude-code`，version `0.1.0` |
 | `hosts/claude-code/hooks/hooks.json` | `SessionStart`、`UserPromptSubmit`、`PreToolUse`、`PostToolUse`、`PostToolUseFailure` → `context-moon hook --agent claude-code`（timeout 5s），带 matcher |
 | `hosts/codex/.codex-plugin/{plugin.json,hooks.json,mcp.json}` | 插件名 `context-mode`；hooks 的 `SessionStart/UserPromptSubmit/PreToolUse/PostToolUse` → `context-moon hook --agent codex`；MCP 为 `context-moon mcp --agent codex` |
-| `hosts/dsh/{package.json,cordis.patch.yml,index.js,locale,icon.svg}` | DSH 伴生 bundle（`@context-moon/dsh-plugin`，行 id `context-moon`）：直接注册 9 个 `ctx_*` DSH 工具（含 `ctx_execute`/`ctx_batch`/`ctx_upgrade`）；`tools/pre-execute`/`tools/post-execute` → `context-moon hook --agent dsh`；与 enhance 无依赖 |
+| `hosts/dsh/{package.json,cordis.patch.yml,index.js,locale,icon.svg}` | DSH 伴生 bundle（`@morning-start/dsh-context-moon`，行 id `context-moon`）：直接注册 9 个 `ctx_*` DSH 工具（含 `ctx_execute`/`ctx_batch`/`ctx_upgrade`）；`tools/pre-execute`/`tools/post-execute` → `context-moon hook --agent dsh`；与 enhance 无依赖 |
 | `cmd/context-moon/hook_adapter.mbt` | 统一宿主事件适配：字段别名（snake/camel）、事件归一化、Claude/Codex/DSH 输出形状、`tool`/`tools` 桥、canonical RPC 调用 |
 | `tests/m3-hooks.ps1` + fixtures | 校验 Claude/Codex host 配置并逐事件实测响应形状与 DB 副作用 |
 | `tests/m3-dsh.ps1` + fixtures | mock DSH context harness 实测 bundle 元数据、工具注册、pre/post hooks 与 DB/FTS 副作用 |

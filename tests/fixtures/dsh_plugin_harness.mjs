@@ -7,13 +7,13 @@ process.env.CONTEXT_MOON_BIN = exe;
 
 function check(cond, name) { console.log((cond ? "PASS " : "FAIL ") + name); if (!cond) process.exitCode = 1; }
 const pkg = JSON.parse(readFileSync("hosts/dsh/package.json", "utf8"));
-check(pkg.name === "@context-moon/dsh-plugin" && pkg.dsh?.bundle?.patch === "./cordis.patch.yml", "dsh package manifest");
+check(pkg.name === "@morning-start/dsh-context-moon" && pkg.dsh?.bundle?.patch === "./cordis.patch.yml", "dsh package manifest");
 check(typeof pkg.engines?.dsh === "string" && pkg.engines.dsh.length > 0, "dsh engines range");
 check(Object.keys(pkg.dsh ?? {}).every((key) => ["bundle", "client", "profile"].includes(key)), "dsh manifest uses recognised fields");
 const checks = JSON.parse(readFileSync("hosts/dsh/checks.json", "utf8"));
 check(checks.standard === 2 && Array.isArray(checks.rules) && checks.rules.length > 0, "dsh project checks declared");
 const patch = readFileSync("hosts/dsh/cordis.patch.yml", "utf8");
-check(/\bid:\s*context-moon\b/.test(patch) && /name:\s*['"]@context-moon\/dsh-plugin['"]/.test(patch), "dsh bundle patch row");
+check(/\bid:\s*context-moon\b/.test(patch) && /name:\s*['"]@morning-start\/dsh-context-moon['"]/.test(patch), "dsh bundle patch row");
 const en = JSON.parse(readFileSync("hosts/dsh/locale/en.json", "utf8"));
 const zh = JSON.parse(readFileSync("hosts/dsh/locale/zh.json", "utf8"));
 check(en.meta?.title && en.meta?.description && zh.meta?.title && zh.meta?.description, "dsh metadata locales");
