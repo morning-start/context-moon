@@ -33,6 +33,10 @@ export function apply(ctx) {
         rec({ event: "index-probe", ok: true, results: summarize(index) });
         const searchIndex = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-search-index", name: "ctx_search", arguments: JSON.stringify({ queries: ["dshtooltoken"], scope: "session" }) }] });
         rec({ event: "search-index-probe", ok: true, results: summarize(searchIndex) });
+        const exec = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-exec", name: "ctx_execute", arguments: JSON.stringify({ language: "shell", code: "echo dsh-exec-token" }) }] });
+        rec({ event: "exec-probe", ok: true, results: summarize(exec) });
+        const batch = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-batch", name: "ctx_batch", arguments: JSON.stringify({ commands: ["echo dshbatchtoken"], queries: ["dshbatchtoken"] }) }] });
+        rec({ event: "batch-call-probe", ok: true, results: summarize(batch) });
         const resume = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-resume", name: "ctx_resume", arguments: JSON.stringify({}) }] });
         rec({ event: "resume-probe", ok: true, results: summarize(resume) });
         const stats = await ctx.tools.execute({ agent, signal, calls: [{ type: "tool-call", id: "probe-stats", name: "ctx_stats", arguments: JSON.stringify({}) }] });

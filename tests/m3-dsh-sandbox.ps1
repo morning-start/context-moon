@@ -54,6 +54,10 @@ $index = ($records | Where-Object { $_.event -eq 'index-probe' } | Select-Object
 Check ($index.text -match 'Indexed "dsh-tools-probe"') 'sandbox DSH ctx_index indexes content'
 $searchIndex = ($records | Where-Object { $_.event -eq 'search-index-probe' } | Select-Object -First 1).results | Select-Object -First 1
 Check ($searchIndex.text -match 'dshtooltoken') 'sandbox DSH ctx_search finds indexed ctx_index content'
+$exec = ($records | Where-Object { $_.event -eq 'exec-probe' } | Select-Object -First 1).results | Select-Object -First 1
+Check ($exec.text -match 'dsh-exec-token') 'sandbox DSH ctx_execute runs a shell command'
+$batch = ($records | Where-Object { $_.event -eq 'batch-call-probe' } | Select-Object -First 1).results | Select-Object -First 1
+Check ($batch.text -match 'dshbatchtoken') 'sandbox DSH ctx_batch runs commands and answers queries'
 $resume = ($records | Where-Object { $_.event -eq 'resume-probe' } | Select-Object -First 1).results | Select-Object -First 1
 Check ($resume.text -match 'No events|Recent events') 'sandbox DSH ctx_resume runs'
 $stats = ($records | Where-Object { $_.event -eq 'stats-probe' } | Select-Object -First 1).results | Select-Object -First 1

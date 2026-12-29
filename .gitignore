@@ -9,3 +9,6 @@ target
 .moonagent/
 graphify-out/
 *.tgz
+
+# Local DSH plugin sandboxes (see dsh-plugin-sandbox)
+.dsh-sandbox.json

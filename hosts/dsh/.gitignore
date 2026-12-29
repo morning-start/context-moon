@@ -1,0 +1,5 @@
+# Local installs and scratch data for this companion package.
+node_modules/
+tmp/
+.debug/
+*.log

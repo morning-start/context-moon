@@ -111,7 +111,7 @@ daemon 重启后索引仍在；两个会话不要互相污染 session 查询。
 ### M3 — 宿主接入
 
 - [~] **DSH 伴生插件**（本仓库 `hosts/dsh/`）：独立 DSH bundle；工具面 + pre/post hooks；不依赖 enhance。
-      — 部分完成：bundle/manifest/locale/icon + 9 个 `ctx_*` 工具（含 `ctx_execute`/`ctx_batch`/`ctx_upgrade`）+ pre/post hooks；`tests/m3-dsh.ps1` 的 mock DSH harness 与 `tests/m3-dsh-sandbox.ps1` 的隔离 DSH_HOME/headless 真加载均通过；沙盒里可见 9 个工具，实际调用 6 个（`ctx_execute`/`ctx_batch`/`ctx_upgrade` 由 `tests/m4-exec.ps1`/`tests/m5-upgrade.ps1` 覆盖）；未安装进当前用户 profile、未做含模型凭据的完整回合。
+ — 部分完成：bundle/manifest/locale/icon + 9 个 `ctx_*` 工具（含 `ctx_execute`/`ctx_batch`/`ctx_upgrade`）+ pre/post hooks；`tests/m3-dsh.ps1` 的 mock DSH harness 与 `tests/m3-dsh-sandbox.ps1` 的隔离 DSH_HOME/headless 真加载均通过；沙盒里可见 9 个工具，实际调用 8 个（仅 `ctx_upgrade` 的真实调用由 `tests/m5-upgrade.ps1` 覆盖）；bundle 标准检查与项目检查（`hosts/dsh/checks.json`，standard 2）通过；未安装进当前用户 profile、未做含模型凭据的完整回合。
 - [ ] **DSH Provider**（`dsh-context-enhance` 仓库，独立路线）：Provider/工具管线改为调本机 RPC；不再每会话 npx 上游 MCP；
       保持 Provider ID/MCP server 键/工具名 `context-mode`/`ctx_*` 不变；覆盖 pre/post、session、压缩提示；
       与 forge 的压缩/注入共存有测试或明确约束。

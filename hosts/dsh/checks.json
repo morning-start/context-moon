@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "standard": 2,
+  "description": "Project checks for @context-moon/dsh-plugin (host scope). Run them with the dsh_project_check tool, or with scripts/check-project.mjs from dsh-plugin-creator.",
+  "rules": [
+    {
+      "id": "docs:links",
+      "type": "doc-links",
+      "exclude": [
+        "\\.dsh-memory/"
+      ]
+    },
+    {
+      "id": "bundle:entry",
+      "type": "file-exists",
+      "path": "index.js"
+    },
+    {
+      "id": "bundle:patch",
+      "type": "json-field",
+      "path": "package.json",
+      "field": "dsh.bundle.patch",
+      "equals": "./cordis.patch.yml"
+    },
+    {
+      "id": "bundle:files-listed",
+      "type": "files-listed",
+      "manifest": "package.json",
+      "exclude": [
+        ".gitignore",
+        "checks.json"
+      ]
+    },
+    {
+      "id": "manifest:dsh-shape",
+      "type": "manifest-shape",
+      "manifest": "package.json"
+    },
+    {
+      "id": "inject:declared",
+      "type": "undeclared-inject",
+      "root": "."
+    },
+    {
+      "id": "depends:bare-name",
+      "type": "bare-name-dependency",
+      "root": "."
+    },
+    {
+      "id": "session:custom-event",
+      "type": "custom-session-event",
+      "root": "."
+    },
+    {
+      "id": "locale:parity",
+      "type": "locale-parity",
+      "files": [
+        "locale/en.json",
+        "locale/zh.json"
+      ]
+    },
+    {
+      "id": "tools:module-shape",
+      "type": "module-shape",
+      "entry": "tools/index.js",
+      "required": false,
+      "level": "warn"
+    },
+    {
+      "id": "session:messages",
+      "type": "session-message-identity",
+      "root": "."
+    }
+  ]
+}

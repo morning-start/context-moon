@@ -4,6 +4,23 @@ This is the context-moon-owned DSH bundle (`@context-moon/dsh-plugin`, row id `c
 It is a companion plugin for this repository and is independent of `dsh-context-enhance`: it does not
 register an enhance provider, does not read enhance configuration, and does not share enhance pipelines.
 
+The package is private and lives inside the context-moon repository. It ships in the binary release
+archive under `hosts/dsh/` and is installed from that local directory (or by `context-moon setup/upgrade`),
+not from npm. The bundle is deliberately **host-scoped**: its single `insert` row mounts in every DSH
+preset so the `ctx_*` tools and tool hooks are available in every session.
+
+## DSH package standard
+
+- `package.json` declares the recognised `dsh.bundle.patch` shape only; it carries no private manifest
+  version field. Compatibility is declared through `engines.dsh` (`^0.3.0-rc.5`).
+- `cordis.patch.yml` inserts the one host row `context-moon`.
+- `locale/en.json` and `locale/zh.json` provide the Plugin Manager title and description, and
+  `icon.svg` provides the icon. `files` lists every runtime file packaged for the bundle.
+- `checks.json` holds the project checks (standard 2). Run them with `dsh_project_check` or
+  `dsh-plugin-creator`'s `scripts/check-project.mjs`; the structural bundle check is `dsh_plugin_check`.
+- There is no `market.json` or release workflow here on purpose: this private sub-package is not a
+  standalone marketplace repository. The repository-level release pipeline bundles `hosts/` as-is.
+
 ## What it does
 
 - Registers the available `ctx_*` tools directly on DSH's tool registry: `ctx_execute`, `ctx_batch`,
@@ -19,30 +36,52 @@ register an enhance provider, does not read enhance configuration, and does not 
 ## Requirements
 
 - DSH 0.3.0-rc.5 or compatible `^0.3.0-rc.5`.
-- `context-moon` (or `context-mode`) native binary on `PATH`, or `CONTEXT_MOON_BIN` pointing to it.
-  The plugins call `context-moon hook --agent dsh` and `context-moon tool --agent dsh`.
-- DSH's `tools` service; `workingDirectory` is resolved at call time for tools and hooks (standard Host profile
-  provides it). The plugin itself only requires `tools` to activate.
+- `context-moon` (or `context-mode`) native binary on the **DSH host process's** `PATH`, or
+  `CONTEXT_MOON_BIN` set in that host process. For example:
+
+  ```powershell
+  $env:CONTEXT_MOON_BIN = 'C:\path\to\context-moon.exe'
+  ```
+
+  The plugin calls `context-moon hook --agent dsh` and `context-moon tool --agent dsh`.
+- DSH's `tools` service; `workingDirectory` is resolved at call time (the standard Host profile
+  provides it). The plugin only requires `tools` to activate, so a missing working-directory service
+  makes tools fail clearly and hooks fail open instead of preventing activation.
 
 ## Install
 
-Install this directory as a local DSH bundle from **Plugins → Add plugin**, or with the bundle
-installer for the current profile. The bundle patch inserts only one row: `context-moon`.
+From a context-moon release archive, run `context-moon setup --repair --agents dsh --profile <profile> --yes`
+(or the equivalent `upgrade`). For local evaluation, register this directory as a local DSH bundle from
+**Plugins → Add plugin**, or with the bundle installer for a disposable profile. Do not point a live
+profile at a checkout you are still editing.
 
 ## Sandbox test
 
-`tests/m3-dsh-sandbox.ps1` starts an isolated DSH home + shipped `headless` profile (under `_build`),
-installs this bundle and a probe, and verifies activation, the 9 `ctx_*` tools, the pre/post hooks,
-and `ctx_search`. It never modifies the user's DSH profile and uses no model credentials.
+`tests/m3-dsh-sandbox.ps1` creates a fresh isolated `DSH_HOME` under `_build`, clones the shipped
+`headless` profile, installs this bundle plus a probe bundle with `dsh plugin add`, and starts DSH.
+It sets `CONTEXT_MOON_BIN` to the locally built binary and a private `CONTEXT_MODE_DATA_DIR`.
+The gate checks activation, all 9 registered `ctx_*` tools, the pre/post hooks, and real calls through
+DSH's tool pipeline for `ctx_execute`, `ctx_batch`, `ctx_index`, `ctx_search`, `ctx_resume`, `ctx_stats`,
+`ctx_doctor`, and `ctx_purge`. It never modifies the user's DSH profile and needs no model credentials.
+`ctx_upgrade` is only checked for visibility here; its real call is covered by `tests/m5-upgrade.ps1`.
+
+`tests/m3-dsh.ps1` runs the lighter mock-context harness (`tests/fixtures/dsh_plugin_harness.mjs`) and
+checks the DB/FTS side effects. Run the structural checks separately with `dsh_plugin_check` and
+`dsh_project_check` against this directory.
 
 ## Behavior and limits
 
-- Hook and post-hook calls fail open: if the binary/daemon is unavailable or the working directory
-  cannot be resolved, DSH continues with the original result.
-- Tool calls fail with a clear error when the DSH Agent/session or working directory is unavailable.
+- Hook and post-hook calls fail open: if the binary/daemon is unavailable, times out, or the working
+  directory cannot be resolved, DSH continues with the original tool call/result.
+- Tool calls fail with a clear error when the binary is missing, the DSH Agent/session or working
+  directory is unavailable, or the engine returns `isError`.
 - The plugin spawns the native binary per hook/tool call; it does not include the engine or a Node
-  database implementation.
-- `ctx_execute`, `ctx_batch`, and `ctx_upgrade` bridge to the same native tool registry as the other
-  hosts; the DSH sandbox gate currently exercises six of the nine tools directly.
+  database implementation. A missing executable is reported with an actionable install hint.
+- `ctx_execute` and `ctx_batch` run programs inside the context-moon engine, with the DSH host process's
+  privileges. They are **outside DSH's filesystem/permission sandbox**; use the DSH approval and
+  permission settings with that in mind.
+- If another bundle already registered a `ctx_*` tool name, that registration is left in place and only
+  the missing names are added; hooks still load. This avoids one conflicting name preventing activation.
 - Only tool hooks are implemented in this first version; user-prompt/session lifecycle integration is
-  deliberately left out until needed.
+  deliberately left out until needed. Tool results reported on a non-local DSH execution host are not
+  covered by this version's cwd/session assumptions.

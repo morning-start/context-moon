@@ -15,7 +15,7 @@
 | `cmd/context-moon/hook_adapter.mbt` | 统一宿主事件适配：字段别名（snake/camel）、事件归一化、Claude/Codex/DSH 输出形状、`tool`/`tools` 桥、canonical RPC 调用 |
 | `tests/m3-hooks.ps1` + fixtures | 校验 Claude/Codex host 配置并逐事件实测响应形状与 DB 副作用 |
 | `tests/m3-dsh.ps1` + fixtures | mock DSH context harness 实测 bundle 元数据、工具注册、pre/post hooks 与 DB/FTS 副作用 |
-| `tests/m3-dsh-sandbox.ps1` + `tests/fixtures/dsh-sandbox-probe/` | 隔离 `DSH_HOME` + shipped `headless` profile 中真实启动 DSH，安装 bundle 后验证 9 个 `ctx_*` 工具可见、其中 6 个实际调用，以及 pre/post hooks、session 隔离与 purge |
+| `tests/m3-dsh-sandbox.ps1` + `tests/fixtures/dsh-sandbox-probe/` | 隔离 `DSH_HOME` + shipped `headless` profile 中真实启动 DSH，安装 bundle 后验证 9 个 `ctx_*` 工具可见、其中 8 个实际调用（`ctx_execute`/`ctx_batch` 已含在真实 DSH 管线中），以及 pre/post hooks、session 隔离与 purge |
 | `tests/m3-claude-sandbox.ps1` | 隔离 `CLAUDE_CONFIG_DIR` + `--plugin-dir` 真实加载 Claude Code 插件；验证 manifest、5 hooks、1 MCP server、`plugin:context-mode:context-mode` 注册/连接与真实配置不变 |
 | `tests/m5-claude-install-sandbox.ps1` | 隔离 `CLAUDE_CONFIG_DIR` 下验证 marketplace add → plugin install → list/details/mcp → uninstall → marketplace remove；MCP Connected，真实配置不变 |
 | `tests/m3-upstream-replay.ps1` + `tests/fixtures/official/` | 官方 Claude 2.1.283 / Codex 0.156.1 字段形状的 host payload replay；覆盖 allow/deny/replace/无 replace、hint once、unknown agent、toolerr 元数据 |
@@ -65,7 +65,7 @@ moon test  --target native   # 30/30
 - 插件配置假设 `context-moon` 在 PATH；尚未提供把原生二进制装进插件目录的打包/安装器（`setup` 属 M5）。
 - Claude 非 stdout 的复杂工具结果（对象且无 stdout）只返回 `additionalContext`，不保证替换原结果（避免破坏宿主结果结构）；完整保留非文本块仍需按真实宿主协议补映射。
 - `PostToolUseFailure` 只入库、不替换（安全默认）；`UserPromptSubmit` 不做召回提示（M2 范围）。
-- DSH 伴生插件已在隔离 `DSH_HOME` + `headless` profile 中真实加载：DSH 接受了 raw ToolDefinition、schema、pre/post hooks，9 个 `ctx_*` 工具均已注册可见，其中 6 个已实际调用（含 scope 隔离与 purge）；`ctx_execute`/`ctx_batch`/`ctx_upgrade` 的调用走 CLI 桥由 `tests/m4-exec.ps1`/`tests/m5-upgrade.ps1` 覆盖。仍未安装进当前用户 profile，也未做含模型凭据的完整模型回合；locale/icon 的真实管理页渲染未验证。
+- DSH 伴生插件已在隔离 `DSH_HOME` + `headless` profile 中真实加载：DSH 接受了 raw ToolDefinition、schema、pre/post hooks，9 个 `ctx_*` 工具均已注册可见，其中 8 个已实际调用（含 `ctx_execute`/`ctx_batch`、scope 隔离与 purge）；`ctx_upgrade` 的真实调用由 `tests/m5-upgrade.ps1` 覆盖。插件另有 `checks.json`（standard 2）通过 `dsh_project_check`，bundle 结构通过 `dsh_plugin_check`。仍未安装进当前用户 profile，也未做含模型凭据的完整模型回合；locale/icon 的真实管理页渲染未验证。
 - DSH 伴生插件当前只覆盖工具面和 pre/post 工具 hooks；`SessionStart`/`UserPromptSubmit`/压缩生命周期未接。`dsh-context-enhance` 的 Provider 路线仍未实现/切换，与本伴生插件无关。
 - 上游 `context-mode@2.2.25` 基线尚未重新拉取；本机参考为缓存 2.2.24 与官方仓库文档。
 

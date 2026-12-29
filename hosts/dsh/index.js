@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 const BIN = process.env.CONTEXT_MOON_BIN || process.env.CONTEXT_MODE_BIN || "context-moon";
 const HOOK_TIMEOUT_MS = 10000;
 const TOOL_TIMEOUT_MS = 600000;
+const MISSING_BIN_HINT =
+  `context-moon executable not found (tried "${BIN}"). Install context-moon and put it on PATH, or set CONTEXT_MOON_BIN to the executable path.`;
 
 const OUTPUT_SCHEMA = {
   type: "object",
@@ -39,6 +41,9 @@ function runCli(args, input, cwd, signal, timeoutMs) {
     }
     let stdout = "";
     let stderr = "";
+    // A child that exits before reading its stdin must not surface an unhandled
+    // EPIPE error in the DSH host process; the close event still reports failure.
+    child.stdin.on("error", () => {});
     timer = setTimeout(() => {
       try { child.kill(); } catch {}
       finish({ ok: false, stdout, stderr, error: "timeout" });
@@ -54,7 +59,12 @@ function runCli(args, input, cwd, signal, timeoutMs) {
         finish({ ok: false, stdout, stderr, error: "aborted" });
       }, { once: true });
     }
-    child.on("error", (err) => finish({ ok: false, stdout, stderr, error: err instanceof Error ? err.message : String(err) }));
+    child.on("error", (err) => {
+      const message = err && err.code === "ENOENT"
+        ? MISSING_BIN_HINT
+        : (err instanceof Error ? err.message : String(err));
+      finish({ ok: false, stdout, stderr, error: message });
+    });
     child.stdout.on("data", (chunk) => { stdout += chunk.toString("utf8"); });
     child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
     child.on("close", (code) => finish({ ok: code === 0, stdout, stderr, error: code === 0 ? "" : "exit " + code }));
