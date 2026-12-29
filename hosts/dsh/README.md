@@ -4,10 +4,10 @@ This is the context-moon-owned DSH bundle (`@context-moon/dsh-plugin`, row id `c
 It is a companion plugin for this repository and is independent of `dsh-context-enhance`: it does not
 register an enhance provider, does not read enhance configuration, and does not share enhance pipelines.
 
-The package is private and lives inside the context-moon repository. It ships in the binary release
-archive under `hosts/dsh/` and is installed from that local directory (or by `context-moon setup/upgrade`),
-not from npm. The bundle is deliberately **host-scoped**: its single `insert` row mounts in every DSH
-preset so the `ctx_*` tools and tool hooks are available in every session.
+The package is published to npm as [`@context-moon/dsh-plugin`](https://www.npmjs.com/package/@context-moon/dsh-plugin).
+The same contents ship in the binary release archive under `hosts/dsh/`, and `context-moon setup/upgrade`
+can install it from that local directory. The bundle is deliberately **host-scoped**: its single `insert`
+row mounts in every DSH preset so the `ctx_*` tools and tool hooks are available in every session.
 
 ## DSH package standard
 
@@ -18,8 +18,9 @@ preset so the `ctx_*` tools and tool hooks are available in every session.
   `icon.svg` provides the icon. `files` lists every runtime file packaged for the bundle.
 - `checks.json` holds the project checks (standard 2). Run them with `dsh_project_check` or
   `dsh-plugin-creator`'s `scripts/check-project.mjs`; the structural bundle check is `dsh_plugin_check`.
-- There is no `market.json` or release workflow here on purpose: this private sub-package is not a
-  standalone marketplace repository. The repository-level release pipeline bundles `hosts/` as-is.
+- Releases are published from `hosts/dsh/` by the repository-level
+  `.github/workflows/dsh-plugin-release.yml` workflow on `dsh-v*` tags (npm Trusted Publishing/OIDC).
+  There is no `market.json` yet; this package is distributed through npm and the binary release archive.
 
 ## What it does
 
@@ -50,10 +51,16 @@ preset so the `ctx_*` tools and tool hooks are available in every session.
 
 ## Install
 
-From a context-moon release archive, run `context-moon setup --repair --agents dsh --profile <profile> --yes`
-(or the equivalent `upgrade`). For local evaluation, register this directory as a local DSH bundle from
-**Plugins → Add plugin**, or with the bundle installer for a disposable profile. Do not point a live
-profile at a checkout you are still editing.
+Install from npm into a DSH profile:
+
+```powershell
+dsh plugin --profile <profile> add @context-moon/dsh-plugin
+```
+
+You can also install it from **Plugins → Add plugin**. From a context-moon release archive, run
+`context-moon setup --repair --agents dsh --profile <profile> --yes` (or the equivalent `upgrade`).
+For local evaluation, register this directory as a local DSH bundle, or with the bundle installer for a
+disposable profile. The `context-moon` binary is still a separate requirement (see above).
 
 ## Sandbox test
 

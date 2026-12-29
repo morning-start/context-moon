@@ -1,0 +1,68 @@
+name: Release DSH plugin
+
+# The DSH companion plugin is published from hosts/dsh/ as @context-moon/dsh-plugin.
+# Its tags are distinct from the root v* tags that build the native binaries.
+#
+#   git tag dsh-v0.1.0 && git push origin dsh-v0.1.0
+#
+# Publishing uses npm Trusted Publishing (GitHub Actions OIDC), configured on
+# npmjs.com for this package with this workflow filename. No NPM_TOKEN secret
+# is required. npm must be 11.5.1 or newer for trusted publishing.
+on:
+  push:
+    tags:
+      - "dsh-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: dsh-plugin-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: hosts/dsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Use a trusted-publishing capable npm
+        run: |
+          npm install -g npm@latest
+          npm --version
+
+      - name: The tag must match the package version
+        if: startsWith(github.ref, 'refs/tags/dsh-v')
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          tag="${GITHUB_REF_NAME#dsh-v}"
+          if [ "$version" != "$tag" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match hosts/dsh/package.json version $version"
+            exit 1
+          fi
+          echo "releasing $version"
+
+      - name: Check the package is publishable
+        run: |
+          node --check index.js
+          node -e "const m=require('./package.json'); if(!m.dsh?.bundle?.patch) { console.error('missing dsh.bundle.patch'); process.exit(1) } if(m.private===true) { console.error('package.json is private'); process.exit(1) } if(m.publishConfig?.access!=='public') { console.error('publishConfig.access must be public'); process.exit(1) } console.log('package', m.name+'@'+m.version)"
+          npm pack --dry-run
+
+      - name: Publish with trusted publishing
+        run: |
+          # setup-node writes _authToken=${NODE_AUTH_TOKEN}; without a token value
+          # npm must fall through to OIDC instead of seeing an empty credential.
+          if [ -f "${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}" ]; then
+            sed -i '/_authToken/d' "${NPM_CONFIG_USERCONFIG:-$HOME/.npmrc}"
+          fi
+          npm publish --access public --provenance
