@@ -8,6 +8,9 @@ pub struct Listener {
 ///|
 pub struct Conn {
   priv mut handle : Int64
+  priv mut pending : Bytes
+  priv mut pending_pos : Int32
+  priv mut eof : Bool
 }
 
 ///|
@@ -29,7 +32,32 @@ pub fn accept(listener : Listener) -> Conn raise IpcError {
   }
   let rc = cm_ipc_accept_raw(listener.handle)
   guard rc > 0 else { raise IpcError(error_message("accept", (-rc).to_int())) }
-  { handle: rc, }
+  { handle: rc, pending: Bytes::from_array([]), pending_pos: 0, eof: false, }
+}
+
+///|
+fn append_bytes_range(
+  dst : Array[Byte],
+  src : Bytes,
+  start : Int32,
+  end : Int32,
+) -> Unit {
+  let mut i = start
+  while i < end {
+    dst.push(src.at(i))
+    i += 1
+  }
+}
+
+///|
+fn bytes_from_prefix(src : Array[Byte], len : Int32) -> Bytes {
+  let out : Array[Byte] = []
+  let mut i = 0
+  while i < len {
+    out.push(src[i])
+    i += 1
+  }
+  Bytes::from_array(out)
 }
 
 ///|
@@ -45,23 +73,91 @@ pub fn read_line(conn : Conn) -> String? raise IpcError {
   guard conn.handle != 0 else {
     raise IpcError("ipc read_line failed: connection is closed")
   }
-  let blob = cm_ipc_read_line_raw(conn.handle)
-  let status = cm_ipc_blob_status_raw(blob)
-  if status == 0 {
-    Some(@utf8.decode_lossy(cm_ipc_blob_payload_raw(blob)))
-  } else if status == 1 {
-    None
-  } else {
-    let code = -status
-    if code == err_line_too_long {
-      raise IpcError(
-        "ipc read_line failed: line exceeds " +
-        max_line_bytes().to_string() +
-        " bytes; the rest of the line was drained",
-      )
+  let max_bytes = max_line_bytes()
+  let line : Array[Byte] = []
+  let mut overflow = false
+  let mut have_any = false
+  while true {
+    let pending = conn.pending
+    let start = conn.pending_pos
+    let mut nl = -1
+    let mut i = start
+    while i < pending.length() {
+      if pending.at(i) == b'\n' {
+        nl = i
+        break
+      }
+      i += 1
     }
-    raise IpcError(error_message("read_line", code))
+    if nl >= 0 {
+      let take = nl - start
+      if take > 0 {
+        have_any = true
+        if !overflow {
+          if line.length() + take > max_bytes {
+            overflow = true
+          } else {
+            append_bytes_range(line, pending, start, nl)
+          }
+        }
+      }
+      conn.pending_pos = nl + 1
+      if overflow {
+        raise IpcError(
+          "ipc read_line failed: line exceeds " +
+          max_bytes.to_string() +
+          " bytes; the rest of the line was drained",
+        )
+      }
+      let mut end = line.length()
+      if end > 0 && line[end - 1] == b'\r' {
+        end -= 1
+      }
+      return Some(@utf8.decode_lossy(bytes_from_prefix(line, end)))
+    }
+    let rem = pending.length() - start
+    if rem > 0 {
+      have_any = true
+      if !overflow {
+        if line.length() + rem > max_bytes {
+          overflow = true
+        } else {
+          append_bytes_range(line, pending, start, pending.length())
+        }
+      }
+    }
+    conn.pending = Bytes::from_array([])
+    conn.pending_pos = 0
+    if conn.eof {
+      if !have_any && !overflow {
+        return None
+      }
+      if overflow {
+        raise IpcError(
+          "ipc read_line failed: line exceeds " +
+          max_bytes.to_string() +
+          " bytes; the rest of the line was drained",
+        )
+      }
+      let mut end = line.length()
+      if end > 0 && line[end - 1] == b'\r' {
+        end -= 1
+      }
+      return Some(@utf8.decode_lossy(bytes_from_prefix(line, end)))
+    }
+    let chunk = cm_ipc_read_chunk_raw(conn.handle)
+    if chunk.length() > 0 {
+      conn.pending = chunk
+      conn.pending_pos = 0
+    } else {
+      let code = cm_ipc_read_error_raw(conn.handle)
+      if code != 0 {
+        raise IpcError(error_message("read_line", code))
+      }
+      conn.eof = true
+    }
   }
+  None
 }
 
 ///|
@@ -72,23 +168,31 @@ pub fn write_line(conn : Conn, line : String) -> Unit raise IpcError {
   guard conn.handle != 0 else {
     raise IpcError("ipc write_line failed: connection is closed")
   }
-  let rc = cm_ipc_write_line_raw(conn.handle, @utf8.encode(line))
-  if rc == 0 {
-    return
-  }
-  if rc == err_line_too_long {
+  let data = @utf8.encode(line)
+  let max_bytes = max_line_bytes()
+  if data.length() > max_bytes {
     raise IpcError(
-      "ipc write_line failed: line exceeds " +
-      max_line_bytes().to_string() +
-      " bytes",
+      "ipc write_line failed: line exceeds " + max_bytes.to_string() + " bytes",
     )
   }
-  if rc == err_embedded_newline {
-    raise IpcError(
-      "ipc write_line failed: line contains a newline; send one line per call",
-    )
+  let mut i = 0
+  while i < data.length() {
+    if data.at(i) == b'\n' {
+      raise IpcError(
+        "ipc write_line failed: line contains a newline; send one line per call",
+      )
+    }
+    i += 1
   }
-  raise IpcError(error_message("write_line", rc))
+  let out : Array[Byte] = []
+  for byte in data {
+    out.push(byte)
+  }
+  out.push(b'\n')
+  let rc = cm_ipc_write_all_raw(conn.handle, Bytes::from_array(out))
+  if rc != 0 {
+    raise IpcError(error_message("write_line", rc))
+  }
 }
 
 ///|

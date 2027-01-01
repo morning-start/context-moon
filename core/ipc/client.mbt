@@ -26,5 +26,5 @@ pub fn connect(pipe_name : String, timeout_ms? : Int32) -> Conn raise IpcError {
       "ipc connect to '" + pipe_name + "' failed: " + error_detail(code),
     )
   }
-  { handle: rc, }
+  { handle: rc, pending: Bytes::from_array([]), pending_pos: 0, eof: false, }
 }

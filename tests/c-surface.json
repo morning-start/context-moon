@@ -12,7 +12,7 @@
   "files": {
     "cmd/context-moon/stdio_stub.c": 15,
     "core/exec/stub.c": 1066,
-    "core/ipc/ipc_stub.c": 1442,
+    "core/ipc/ipc_stub.c": 1171,
     "core/sqlite/amalgamation.c": 6,
     "core/sqlite/shim.c": 130,
     "daemon/stub.c": 374,

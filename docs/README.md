@@ -2,7 +2,7 @@
 
 > **状态（2026-12-27）：M0–M2 已完成，M3 主链路与 DSH 沙盒验证通过，M4 执行工具已实现基础版并通过本地 gate。**
 > `setup`/`migrate`/`upgrade`、`ctx_upgrade` 与 Claude Code/Codex/DSH 宿主安装已实现；二进制发布包（Windows x64 / Linux x64）和 GitHub Release 工作流已实现；Pi 支持已移除；Linux 原生 IPC/daemon/执行路径已通过 `tests/linux` 与 GitHub Actions `Linux test` 验证；macOS 未实测；DSH provider 迁移、daemon 对其他长操作的通用并发化仍未完成；
-> **MoonBit 迁移（2026-12-28；2027-01-01 更新）**：项目解析、工具文件读取、CLI stdio/文件操作、daemon 文件操作、IPC key/端点命名与错误码、exec 路径解析/临时脚本、IPC 目录创建与 POSIX 参数解析已迁到 MoonBit；生产自维护 C 从约 4,390 行降到约 3,032 行（不含 vendored SQLite 与 `spike` 探针）。详见 [MOONBIT-MIGRATION.md](MOONBIT-MIGRATION.md)。
+> **MoonBit 迁移（2026-12-28；2027-01-01 更新）**：项目解析、工具文件读取、CLI stdio/文件操作、daemon 文件操作、IPC key/端点命名与错误码、exec 路径解析/临时脚本、IPC 目录创建与 POSIX 参数解析、IPC 行分帧与 blob 编解码已迁到 MoonBit；生产自维护 C 从约 4,390 行降到约 2,761 行（不含 vendored SQLite 与 `spike` 探针）。详见 [MOONBIT-MIGRATION.md](MOONBIT-MIGRATION.md)。
 > 进度与未完成项以 [IMPLEMENTATION.md](IMPLEMENTATION.md) 和 [M4-FINDINGS.md](M4-FINDINGS.md) 为准。
 
 ## 一句话目标

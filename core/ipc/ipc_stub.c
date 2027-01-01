@@ -60,12 +60,10 @@
 
 #define CM_IPC_MAX_INSTANCES 16
 #define CM_IPC_BUFFER_SIZE (64 * 1024)
-#define CM_IPC_MAX_LINE (16 * 1024 * 1024)
+#define CM_IPC_READ_CHUNK (64 * 1024)
 #define CM_IPC_KEY_MAX 64
 #define CM_IPC_SID_MAX 128
 #define CM_IPC_NAME_CAP 512
-#define CM_IPC_ERR_LINE_TOO_LONG 0x20000001
-#define CM_IPC_ERR_EMBEDDED_NEWLINE 0x20000002
 
 /* ------------------------------------------------------------------ */
 /* small helpers                                                       */
@@ -294,9 +292,7 @@ typedef struct {
 
 typedef struct {
   HANDLE pipe;
-  unsigned char *buf;
-  size_t len;
-  int eof;
+  int32_t last_error;
 } cm_conn;
 
 static HANDLE cm_create_pipe_w(const wchar_t *name, int first, int *out_err) {
@@ -379,19 +375,13 @@ MOONBIT_FFI_EXPORT int64_t cm_ipc_accept(int64_t lh) {
     return -(int64_t)(err != 0 ? err : ERROR_INVALID_HANDLE);
   }
   cm_conn *c = (cm_conn *)calloc(1, sizeof(cm_conn));
-  unsigned char *buf = (unsigned char *)malloc(CM_IPC_BUFFER_SIZE);
-  if (c == NULL || buf == NULL) {
-    free(c);
-    free(buf);
+  if (c == NULL) {
     DisconnectNamedPipe(p);
     CloseHandle(p);
     l->pipe = next;
     return -(int64_t)ERROR_NOT_ENOUGH_MEMORY;
   }
   c->pipe = p;
-  c->buf = buf;
-  c->len = 0;
-  c->eof = 0;
   l->pipe = next;
   return (int64_t)(intptr_t)c;
 }
@@ -458,17 +448,11 @@ MOONBIT_FFI_EXPORT int64_t cm_ipc_connect(moonbit_bytes_t pipe_name_b,
   free(name);
   if (found != INVALID_HANDLE_VALUE) {
     cm_conn *c = (cm_conn *)calloc(1, sizeof(cm_conn));
-    unsigned char *buf = (unsigned char *)malloc(CM_IPC_BUFFER_SIZE);
-    if (c == NULL || buf == NULL) {
-      free(c);
-      free(buf);
+    if (c == NULL) {
       CloseHandle(found);
       return -(int64_t)ERROR_NOT_ENOUGH_MEMORY;
     }
     c->pipe = found;
-    c->buf = buf;
-    c->len = 0;
-    c->eof = 0;
     return (int64_t)(intptr_t)c;
   }
   if (last == 0) last = ERROR_FILE_NOT_FOUND;
@@ -476,178 +460,58 @@ MOONBIT_FFI_EXPORT int64_t cm_ipc_connect(moonbit_bytes_t pipe_name_b,
 }
 
 /* ------------------------------------------------------------------ */
-/* read_line / write_line                                              */
+/* raw chunk transport (line framing lives in MoonBit)                 */
 /* ------------------------------------------------------------------ */
 
-/* Layout: 4-byte little-endian status, then payload. status 0 = line,
-   1 = EOF, negative = -error code. */
-static moonbit_bytes_t cm_blob(int32_t status, const unsigned char *data,
-                               int32_t len) {
-  if (len < 0) len = 0;
-  int32_t total = 4 + len;
-  moonbit_bytes_t out = moonbit_make_bytes(total, 0);
-  memcpy(out, &status, 4);
-  if (len > 0 && data != NULL) memcpy((unsigned char *)out + 4, data, (size_t)len);
+MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_read_chunk(int64_t ch) {
+  cm_conn *c = (cm_conn *)(intptr_t)ch;
+  if (c == NULL || c->pipe == NULL || c->pipe == INVALID_HANDLE_VALUE) {
+    return moonbit_make_bytes(0, 0);
+  }
+  c->last_error = 0;
+  unsigned char buf[CM_IPC_READ_CHUNK];
+  DWORD n = 0;
+  if (!ReadFile(c->pipe, buf, CM_IPC_READ_CHUNK, &n, NULL)) {
+    DWORD e = GetLastError();
+    if (e == ERROR_BROKEN_PIPE || e == ERROR_PIPE_NOT_CONNECTED ||
+        e == ERROR_NO_DATA) {
+      return moonbit_make_bytes(0, 0);
+    }
+    c->last_error = (int32_t)(e != 0 ? e : ERROR_BROKEN_PIPE);
+    return moonbit_make_bytes(0, 0);
+  }
+  if (n == 0) return moonbit_make_bytes(0, 0);
+  moonbit_bytes_t out = moonbit_make_bytes((int32_t)n, 0);
+  memcpy(out, buf, (size_t)n);
   return out;
 }
 
-MOONBIT_FFI_EXPORT int32_t cm_ipc_blob_status(moonbit_bytes_t b) {
-  int32_t status = 0;
-  if (b != NULL && Moonbit_array_length(b) >= 4) memcpy(&status, b, 4);
-  return status;
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_blob_payload(moonbit_bytes_t b) {
-  int32_t n = cm_len(b);
-  int32_t len = n > 4 ? n - 4 : 0;
-  moonbit_bytes_t out = moonbit_make_bytes(len, 0);
-  if (len > 0) memcpy(out, (const unsigned char *)b + 4, (size_t)len);
-  return out;
-}
-
-static int cm_line_append(unsigned char **line, size_t *len, size_t *cap,
-                          const unsigned char *src, size_t n) {
-  if (n == 0) return 1;
-  if (*len + n > *cap) {
-    size_t ncap = *cap != 0 ? *cap : 4096;
-    while (ncap < *len + n) {
-      if (ncap >= CM_IPC_MAX_LINE) {
-        ncap = CM_IPC_MAX_LINE;
-        break;
-      }
-      ncap *= 2;
-    }
-    if (ncap < *len + n) return 0;
-    unsigned char *p = (unsigned char *)realloc(*line, ncap);
-    if (p == NULL) return 0;
-    *line = p;
-    *cap = ncap;
-  }
-  memcpy(*line + *len, src, n);
-  *len += n;
-  return 1;
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_read_line(int64_t ch) {
+MOONBIT_FFI_EXPORT int32_t cm_ipc_read_error(int64_t ch) {
   cm_conn *c = (cm_conn *)(intptr_t)ch;
-  if (c == NULL || c->pipe == INVALID_HANDLE_VALUE || c->buf == NULL) {
-    return cm_blob(-(int32_t)ERROR_INVALID_HANDLE, NULL, 0);
-  }
-  unsigned char *line = NULL;
-  size_t line_len = 0;
-  size_t line_cap = 0;
-  int overflow = 0;
-  int have_any = 0;
-  for (;;) {
-    unsigned char *nl = NULL;
-    for (size_t i = 0; i < c->len; i++) {
-      if (c->buf[i] == '\n') {
-        nl = c->buf + i;
-        break;
-      }
-    }
-    if (nl != NULL) {
-      size_t take = (size_t)(nl - c->buf);
-      if (take > 0) {
-        have_any = 1;
-        if (!overflow) {
-          if (line_len + take > CM_IPC_MAX_LINE) {
-            overflow = 1;
-          } else if (!cm_line_append(&line, &line_len, &line_cap, c->buf, take)) {
-            free(line);
-            return cm_blob(-(int32_t)ERROR_NOT_ENOUGH_MEMORY, NULL, 0);
-          }
-        }
-      }
-      size_t remain = c->len - take - 1;
-      if (remain > 0) memmove(c->buf, nl + 1, remain);
-      c->len = remain;
-      if (overflow) {
-        free(line);
-        return cm_blob(-CM_IPC_ERR_LINE_TOO_LONG, NULL, 0);
-      }
-      if (line_len > 0 && line[line_len - 1] == '\r') line_len--;
-      moonbit_bytes_t out = cm_blob(0, line, (int32_t)line_len);
-      free(line);
-      return out;
-    }
-    if (c->len > 0) {
-      have_any = 1;
-      if (!overflow) {
-        if (line_len + c->len > CM_IPC_MAX_LINE) {
-          overflow = 1;
-        } else if (!cm_line_append(&line, &line_len, &line_cap, c->buf, c->len)) {
-          free(line);
-          return cm_blob(-(int32_t)ERROR_NOT_ENOUGH_MEMORY, NULL, 0);
-        }
-      }
-      c->len = 0;
-    }
-    if (c->eof) {
-      if (!have_any && !overflow) {
-        free(line);
-        return cm_blob(1, NULL, 0);
-      }
-      if (overflow) {
-        free(line);
-        return cm_blob(-CM_IPC_ERR_LINE_TOO_LONG, NULL, 0);
-      }
-      if (line_len > 0 && line[line_len - 1] == '\r') line_len--;
-      moonbit_bytes_t out = cm_blob(0, line, (int32_t)line_len);
-      free(line);
-      return out;
-    }
-    DWORD n = 0;
-    if (!ReadFile(c->pipe, c->buf, CM_IPC_BUFFER_SIZE, &n, NULL)) {
-      DWORD e = GetLastError();
-      if (e == ERROR_BROKEN_PIPE || e == ERROR_PIPE_NOT_CONNECTED ||
-          e == ERROR_NO_DATA) {
-        c->eof = 1;
-        continue;
-      }
-      free(line);
-      return cm_blob(-(int32_t)(e != 0 ? e : ERROR_BROKEN_PIPE), NULL, 0);
-    }
-    if (n == 0) {
-      c->eof = 1;
-      continue;
-    }
-    c->len = (size_t)n;
-  }
-}
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_write_line(int64_t ch, moonbit_bytes_t line) {
-  cm_conn *c = (cm_conn *)(intptr_t)ch;
-  if (c == NULL || c->pipe == INVALID_HANDLE_VALUE) {
+  if (c == NULL || c->pipe == NULL || c->pipe == INVALID_HANDLE_VALUE) {
     return (int32_t)ERROR_INVALID_HANDLE;
   }
-  int32_t n = cm_len(line);
-  if (n > CM_IPC_MAX_LINE) return (int32_t)CM_IPC_ERR_LINE_TOO_LONG;
-  const unsigned char *p = (const unsigned char *)line;
-  for (int32_t i = 0; i < n; i++) {
-    if (p[i] == '\n') return (int32_t)CM_IPC_ERR_EMBEDDED_NEWLINE;
+  return c->last_error;
+}
+
+MOONBIT_FFI_EXPORT int32_t cm_ipc_write_all(int64_t ch, moonbit_bytes_t data) {
+  cm_conn *c = (cm_conn *)(intptr_t)ch;
+  if (c == NULL || c->pipe == NULL || c->pipe == INVALID_HANDLE_VALUE) {
+    return (int32_t)ERROR_INVALID_HANDLE;
   }
-  int32_t total = n + 1;
-  unsigned char *buf = (unsigned char *)malloc((size_t)total);
-  if (buf == NULL) return (int32_t)ERROR_NOT_ENOUGH_MEMORY;
-  if (n > 0) memcpy(buf, p, (size_t)n);
-  buf[n] = '\n';
+  int32_t n = cm_len(data);
+  const unsigned char *p = (const unsigned char *)data;
   int32_t off = 0;
-  DWORD e = 0;
-  while (off < total) {
+  while (off < n) {
     DWORD wrote = 0;
-    if (!WriteFile(c->pipe, buf + off, (DWORD)(total - off), &wrote, NULL)) {
-      e = GetLastError();
-      break;
+    if (!WriteFile(c->pipe, p + off, (DWORD)(n - off), &wrote, NULL)) {
+      DWORD e = GetLastError();
+      return (int32_t)(e != 0 ? e : ERROR_BROKEN_PIPE);
     }
-    if (wrote == 0) {
-      e = ERROR_BROKEN_PIPE;
-      break;
-    }
+    if (wrote == 0) return (int32_t)ERROR_BROKEN_PIPE;
     off += (int32_t)wrote;
   }
-  free(buf);
-  return e == 0 ? 0 : (int32_t)e;
+  return 0;
 }
 
 MOONBIT_FFI_EXPORT int64_t cm_ipc_conn_pipe(int64_t ch) {
@@ -665,8 +529,6 @@ MOONBIT_FFI_EXPORT void cm_ipc_conn_detach(int64_t ch) {
     CloseHandle(c->pipe);
     c->pipe = INVALID_HANDLE_VALUE;
   }
-  free(c->buf);
-  c->buf = NULL;
   free(c);
 }
 
@@ -678,8 +540,6 @@ MOONBIT_FFI_EXPORT void cm_ipc_conn_close(int64_t ch) {
     CloseHandle(c->pipe);
     c->pipe = INVALID_HANDLE_VALUE;
   }
-  free(c->buf);
-  c->buf = NULL;
   free(c);
 }
 
@@ -749,11 +609,9 @@ MOONBIT_FFI_EXPORT int32_t cm_ipc_spawn_detached(moonbit_bytes_t exe_b,
 
 #else /* POSIX */
 
-#define CM_IPC_MAX_LINE (16 * 1024 * 1024)
+#define CM_IPC_READ_CHUNK (64 * 1024)
 #define CM_IPC_KEY_MAX 64
 #define CM_IPC_NAME_CAP 1024
-#define CM_IPC_ERR_LINE_TOO_LONG 0x20000001
-#define CM_IPC_ERR_EMBEDDED_NEWLINE 0x20000002
 #define CM_IPC_ERR_TIMEOUT 0x20000003
 
 #ifndef O_CLOEXEC
@@ -911,9 +769,7 @@ typedef struct {
 
 typedef struct {
   int fd;
-  unsigned char *buf;
-  size_t len;
-  int eof;
+  int32_t last_error;
 } cm_conn;
 
 static int cm_fill_sun(struct sockaddr_un *addr, const char *path) {
@@ -1055,15 +911,11 @@ MOONBIT_FFI_EXPORT int64_t cm_ipc_accept(int64_t lh) {
       continue;
     }
     cm_conn *c = (cm_conn *)calloc(1, sizeof(cm_conn));
-    unsigned char *buf = (unsigned char *)malloc(64 * 1024);
-    if (c == NULL || buf == NULL) {
-      free(c);
-      free(buf);
+    if (c == NULL) {
       close(fd);
       return -(int64_t)ENOMEM;
     }
     c->fd = fd;
-    c->buf = buf;
     return (int64_t)(intptr_t)c;
   }
 }
@@ -1116,15 +968,11 @@ MOONBIT_FFI_EXPORT int64_t cm_ipc_connect(moonbit_bytes_t pipe_name_b,
     cm_prepare_socket(fd);
     if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
       cm_conn *c = (cm_conn *)calloc(1, sizeof(cm_conn));
-      unsigned char *buf = (unsigned char *)malloc(64 * 1024);
-      if (c == NULL || buf == NULL) {
-        free(c);
-        free(buf);
+      if (c == NULL) {
         close(fd);
         return -(int64_t)ENOMEM;
       }
       c->fd = fd;
-      c->buf = buf;
       return (int64_t)(intptr_t)c;
     }
     last = errno;
@@ -1141,162 +989,45 @@ MOONBIT_FFI_EXPORT int64_t cm_ipc_connect(moonbit_bytes_t pipe_name_b,
 }
 
 /* ------------------------------------------------------------------ */
-/* read_line / write_line                                              */
+/* raw chunk transport (line framing lives in MoonBit)                 */
 /* ------------------------------------------------------------------ */
 
-static moonbit_bytes_t cm_blob(int32_t status, const unsigned char *data,
-                               int32_t len) {
-  if (len < 0) len = 0;
-  int32_t total = 4 + len;
-  moonbit_bytes_t out = moonbit_make_bytes(total, 0);
-  memcpy(out, &status, 4);
-  if (len > 0 && data != NULL) {
-    memcpy((unsigned char *)out + 4, data, (size_t)len);
-  }
-  return out;
-}
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_blob_status(moonbit_bytes_t b) {
-  int32_t status = 0;
-  if (b != NULL && Moonbit_array_length(b) >= 4) memcpy(&status, b, 4);
-  return status;
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_blob_payload(moonbit_bytes_t b) {
-  int32_t n = cm_len(b);
-  int32_t len = n > 4 ? n - 4 : 0;
-  moonbit_bytes_t out = moonbit_make_bytes(len, 0);
-  if (len > 0) memcpy(out, (const unsigned char *)b + 4, (size_t)len);
-  return out;
-}
-
-static int cm_line_append(unsigned char **line, size_t *len, size_t *cap,
-                          const unsigned char *src, size_t n) {
-  if (n == 0) return 1;
-  if (*len + n > *cap) {
-    size_t ncap = *cap != 0 ? *cap : 4096;
-    while (ncap < *len + n) {
-      if (ncap >= CM_IPC_MAX_LINE) {
-        ncap = CM_IPC_MAX_LINE;
-        break;
-      }
-      ncap *= 2;
-    }
-    if (ncap < *len + n) return 0;
-    unsigned char *p = (unsigned char *)realloc(*line, ncap);
-    if (p == NULL) return 0;
-    *line = p;
-    *cap = ncap;
-  }
-  memcpy(*line + *len, src, n);
-  *len += n;
-  return 1;
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_read_line(int64_t ch) {
+MOONBIT_FFI_EXPORT moonbit_bytes_t cm_ipc_read_chunk(int64_t ch) {
   cm_conn *c = (cm_conn *)(intptr_t)ch;
-  if (c == NULL || c->fd < 0 || c->buf == NULL) {
-    return cm_blob(-EINVAL, NULL, 0);
+  if (c == NULL || c->fd < 0) {
+    return moonbit_make_bytes(0, 0);
   }
-  unsigned char *line = NULL;
-  size_t line_len = 0;
-  size_t line_cap = 0;
-  int overflow = 0;
-  int have_any = 0;
+  c->last_error = 0;
+  unsigned char buf[CM_IPC_READ_CHUNK];
   for (;;) {
-    unsigned char *nl = NULL;
-    for (size_t i = 0; i < c->len; i++) {
-      if (c->buf[i] == '\n') {
-        nl = c->buf + i;
-        break;
-      }
-    }
-    if (nl != NULL) {
-      size_t take = (size_t)(nl - c->buf);
-      if (take > 0) {
-        have_any = 1;
-        if (!overflow) {
-          if (line_len + take > CM_IPC_MAX_LINE) {
-            overflow = 1;
-          } else if (!cm_line_append(&line, &line_len, &line_cap, c->buf, take)) {
-            free(line);
-            return cm_blob(-ENOMEM, NULL, 0);
-          }
-        }
-      }
-      size_t remain = c->len - take - 1;
-      if (remain > 0) memmove(c->buf, nl + 1, remain);
-      c->len = remain;
-      if (overflow) {
-        free(line);
-        return cm_blob(-CM_IPC_ERR_LINE_TOO_LONG, NULL, 0);
-      }
-      if (line_len > 0 && line[line_len - 1] == '\r') line_len--;
-      moonbit_bytes_t out = cm_blob(0, line, (int32_t)line_len);
-      free(line);
-      return out;
-    }
-    if (c->len > 0) {
-      have_any = 1;
-      if (!overflow) {
-        if (line_len + c->len > CM_IPC_MAX_LINE) {
-          overflow = 1;
-        } else if (!cm_line_append(&line, &line_len, &line_cap, c->buf, c->len)) {
-          free(line);
-          return cm_blob(-ENOMEM, NULL, 0);
-        }
-      }
-      c->len = 0;
-    }
-    if (c->eof) {
-      if (!have_any && !overflow) {
-        free(line);
-        return cm_blob(1, NULL, 0);
-      }
-      if (overflow) {
-        free(line);
-        return cm_blob(-CM_IPC_ERR_LINE_TOO_LONG, NULL, 0);
-      }
-      if (line_len > 0 && line[line_len - 1] == '\r') line_len--;
-      moonbit_bytes_t out = cm_blob(0, line, (int32_t)line_len);
-      free(line);
-      return out;
-    }
-    ssize_t n = read(c->fd, c->buf, 64 * 1024);
+    ssize_t n = read(c->fd, buf, sizeof(buf));
     if (n < 0) {
       if (errno == EINTR) continue;
       if (errno == ECONNRESET || errno == EPIPE || errno == ENOTCONN) {
-        c->eof = 1;
-        continue;
+        return moonbit_make_bytes(0, 0);
       }
-      free(line);
-      return cm_blob(-errno, NULL, 0);
+      c->last_error = errno;
+      return moonbit_make_bytes(0, 0);
     }
-    if (n == 0) {
-      c->eof = 1;
-      continue;
-    }
-    c->len = (size_t)n;
+    if (n == 0) return moonbit_make_bytes(0, 0);
+    moonbit_bytes_t out = moonbit_make_bytes((int32_t)n, 0);
+    memcpy(out, buf, (size_t)n);
+    return out;
   }
 }
 
-MOONBIT_FFI_EXPORT int32_t cm_ipc_write_line(int64_t ch, moonbit_bytes_t line) {
+MOONBIT_FFI_EXPORT int32_t cm_ipc_read_error(int64_t ch) {
   cm_conn *c = (cm_conn *)(intptr_t)ch;
   if (c == NULL || c->fd < 0) return EINVAL;
-  int32_t n = cm_len(line);
-  if (n > CM_IPC_MAX_LINE) return CM_IPC_ERR_LINE_TOO_LONG;
-  const unsigned char *p = (const unsigned char *)line;
-  for (int32_t i = 0; i < n; i++) {
-    if (p[i] == '\n') return CM_IPC_ERR_EMBEDDED_NEWLINE;
-  }
-  int32_t total = n + 1;
-  unsigned char *buf = (unsigned char *)malloc((size_t)total);
-  if (buf == NULL) return ENOMEM;
-  if (n > 0) memcpy(buf, p, (size_t)n);
-  buf[n] = '\n';
-  int rc = cm_write_all(c->fd, buf, (size_t)total);
-  free(buf);
-  return rc;
+  return c->last_error;
+}
+
+MOONBIT_FFI_EXPORT int32_t cm_ipc_write_all(int64_t ch, moonbit_bytes_t data) {
+  cm_conn *c = (cm_conn *)(intptr_t)ch;
+  if (c == NULL || c->fd < 0) return EINVAL;
+  int32_t n = cm_len(data);
+  if (n <= 0) return 0;
+  return (int32_t)cm_write_all(c->fd, (const unsigned char *)data, (size_t)n);
 }
 
 MOONBIT_FFI_EXPORT int64_t cm_ipc_conn_pipe(int64_t ch) {
@@ -1311,7 +1042,6 @@ MOONBIT_FFI_EXPORT void cm_ipc_conn_detach(int64_t ch) {
   cm_conn *c = (cm_conn *)(intptr_t)ch;
   if (c == NULL) return;
   if (c->fd >= 0) close(c->fd);
-  free(c->buf);
   free(c);
 }
 
@@ -1319,7 +1049,6 @@ MOONBIT_FFI_EXPORT void cm_ipc_conn_close(int64_t ch) {
   cm_conn *c = (cm_conn *)(intptr_t)ch;
   if (c == NULL) return;
   if (c->fd >= 0) close(c->fd);
-  free(c->buf);
   free(c);
 }
 

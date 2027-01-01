@@ -27,19 +27,14 @@ extern "c" fn cm_ipc_connect_raw(
 ) -> Int64 = "cm_ipc_connect"
 
 ///|
-extern "c" fn cm_ipc_read_line_raw(handle : Int64) -> Bytes = "cm_ipc_read_line"
+extern "c" fn cm_ipc_read_chunk_raw(handle : Int64) -> Bytes = "cm_ipc_read_chunk"
 
 ///|
-#borrow(blob)
-extern "c" fn cm_ipc_blob_status_raw(blob : Bytes) -> Int32 = "cm_ipc_blob_status"
+extern "c" fn cm_ipc_read_error_raw(handle : Int64) -> Int32 = "cm_ipc_read_error"
 
 ///|
-#borrow(blob)
-extern "c" fn cm_ipc_blob_payload_raw(blob : Bytes) -> Bytes = "cm_ipc_blob_payload"
-
-///|
-#borrow(line)
-extern "c" fn cm_ipc_write_line_raw(handle : Int64, line : Bytes) -> Int32 = "cm_ipc_write_line"
+#borrow(data)
+extern "c" fn cm_ipc_write_all_raw(handle : Int64, data : Bytes) -> Int32 = "cm_ipc_write_all"
 
 ///|
 extern "c" fn cm_ipc_conn_close_raw(handle : Int64) -> Unit = "cm_ipc_conn_close"
@@ -167,12 +162,6 @@ pub struct Names {
   pipe : String
   mutex : String
 }
-
-///|
-let err_line_too_long : Int32 = 0x20000001
-
-///|
-let err_embedded_newline : Int32 = 0x20000002
 
 ///|
 let err_timeout : Int32 = 0x20000003

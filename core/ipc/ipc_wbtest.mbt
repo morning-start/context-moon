@@ -173,3 +173,147 @@ test "encode_args_blob keeps empty arguments distinct" {
   assert_eq(blob.at(3).to_int(), 98)
   assert_eq(blob.at(4).to_int(), 0)
 }
+
+///|
+fn framing_pair(tag : String) -> (Listener, Conn, Conn) raise IpcError {
+  let n = names(key="unit-line-" + tag + "-" + process_id().to_string())
+  let listener = listen(n.pipe)
+  let client = connect(n.pipe, timeout_ms=1000) catch {
+    IpcError(m) => {
+      close_listener(listener)
+      raise IpcError(m)
+    }
+  }
+  let server = accept(listener) catch {
+    IpcError(m) => {
+      close(client)
+      close_listener(listener)
+      raise IpcError(m)
+    }
+  }
+  (listener, client, server)
+}
+
+///|
+test "read_line and write_line round-trip" {
+  let (listener, client, server) = framing_pair("rt") catch {
+    IpcError(m) => return fail(m)
+  }
+  defer close_listener(listener)
+  defer close(client)
+  defer close(server)
+  write_line(client, "hello 中文 😀") catch {
+    IpcError(m) => return fail(m)
+  }
+  assert_eq(
+    read_line(server) catch {
+      IpcError(m) => return fail(m)
+    },
+    Some("hello 中文 😀"),
+  )
+  write_line(client, "") catch {
+    IpcError(m) => return fail(m)
+  }
+  assert_eq(read_line(server) catch { IpcError(m) => return fail(m) }, Some(""))
+  write_line(client, "cr\r") catch {
+    IpcError(m) => return fail(m)
+  }
+  assert_eq(
+    read_line(server) catch {
+      IpcError(m) => return fail(m)
+    },
+    Some("cr"),
+  )
+  write_line(client, "keep\r\r") catch {
+    IpcError(m) => return fail(m)
+  }
+  assert_eq(
+    read_line(server) catch {
+      IpcError(m) => return fail(m)
+    },
+    Some("keep\r"),
+  )
+}
+
+///|
+test "read_line splits multiple frames and tolerates CRLF" {
+  let (listener, client, server) = framing_pair("frames") catch {
+    IpcError(m) => return fail(m)
+  }
+  defer close_listener(listener)
+  defer close(server)
+  let rc = cm_ipc_write_all_raw(
+    client.handle,
+    @utf8.encode("one\ntwo\r\nthree\n\nfour"),
+  )
+  assert_eq(rc, 0)
+  close(client)
+  assert_eq(
+    read_line(server) catch {
+      IpcError(m) => return fail(m)
+    },
+    Some("one"),
+  )
+  assert_eq(
+    read_line(server) catch {
+      IpcError(m) => return fail(m)
+    },
+    Some("two"),
+  )
+  assert_eq(
+    read_line(server) catch {
+      IpcError(m) => return fail(m)
+    },
+    Some("three"),
+  )
+  assert_eq(read_line(server) catch { IpcError(m) => return fail(m) }, Some(""))
+  assert_eq(
+    read_line(server) catch {
+      IpcError(m) => return fail(m)
+    },
+    Some("four"),
+  )
+  assert_eq(read_line(server) catch { IpcError(m) => return fail(m) }, None)
+  assert_eq(read_line(server) catch { IpcError(m) => return fail(m) }, None)
+}
+
+///|
+test "write_line rejects embedded newline without writing" {
+  let (listener, client, server) = framing_pair("reject") catch {
+    IpcError(m) => return fail(m)
+  }
+  defer close_listener(listener)
+  defer close(client)
+  defer close(server)
+  let msg = try {
+    write_line(client, "a\nb")
+    ""
+  } catch {
+    IpcError(m) => m
+  }
+  assert_true(msg.contains("newline"))
+  write_line(client, "ok") catch {
+    IpcError(m) => return fail(m)
+  }
+  assert_eq(
+    read_line(server) catch {
+      IpcError(m) => return fail(m)
+    },
+    Some("ok"),
+  )
+  close(server)
+  let read_msg = try {
+    ignore(read_line(server))
+    ""
+  } catch {
+    IpcError(m) => m
+  }
+  assert_true(read_msg.contains("closed"))
+  let write_msg = try {
+    write_line(server, "x")
+    ""
+  } catch {
+    IpcError(m) => m
+  }
+  assert_true(write_msg.contains("closed"))
+}

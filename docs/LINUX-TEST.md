@@ -1,6 +1,6 @@
 # Linux 测试
 
-> 状态（2027-01-01）：Linux x86_64 已在 Linux 容器内验证：43 个 native 单元测试、
+> 状态（2027-01-01）：Linux x86_64 已在 Linux 容器内验证：46 个 native 单元测试、
 > C surface ratchet 和 57 项 smoke 检查全部通过；GitHub Actions 使用默认的 Ubuntu 24.04
 > 镜像。macOS 未实测。Linux 验证先在独立 `test` 分支完成，并已并入 `master`。
 
@@ -17,7 +17,7 @@ Linux 测试（bash 门禁）包括：
 - `moon update`：刷新 MoonBit 包注册表并下载 `moonbitlang/async@0.22.7`；
 - `moon check --target native`：类型检查全部 native 包；
 - `moon build --target native`：构建仓库内全部 native 包；
-- `moon test --target native`：43 个 native 单元测试（Linux 平台）；
+- `moon test --target native`：46 个 native 单元测试（Linux 平台）；
 - `tests/linux/smoke.py`：57 项进程级检查，覆盖：
   - 真实 daemon 与 Unix-domain socket 启动、健康检查；
   - 单实例 `flock` 锁、第二个 daemon 拒绝、清理退出；

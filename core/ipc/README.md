@@ -81,11 +81,12 @@ pub fn ensure_dir(path : String) -> Unit raise IpcError
   行内其他 `\r` 保留。注意：`write_line` 的行若以 `\r` 结尾，对端读到的会少这个 `\r`。
 - **EOF 约定**：正常 EOF 返回 `None`；EOF 前最后一行没有 `\n` 时，先返回 `Some(该行)`，下一次
   调用才返回 `None`。空行（`\n`）是 `Some("")`，与 EOF 可区分。
-- 分片/粘包：C 侧每连接 64 KiB 读缓冲 + 动态行缓冲，任意分片/一次多行都能正确切分；单行可跨多个
-  `ReadFile`（gate 用 152016 字节的行验证，超过 64 KiB 管道缓冲）。
-- 长度安全：从不把 `Bytes` 当 C 字符串；行长来自 `Moonbit_array_length`。超过 `max_line_bytes()`
-  的读：继续吞掉该行直到 `\n`/EOF（保持帧同步）后抛 `IpcError`；不截断、不崩溃。读缓冲分配失败会
-  抛 `IpcError`。
+- 分片/粘包：MoonBit 侧（`server.mbt`）按 64 KiB 分块读取，未消费尾部保存在 `Conn.pending`
+  中，任意分片/一次多行都能正确切分；单行可跨多个分块（gate 用 152016 字节的行验证，超过
+  64 KiB 管道缓冲）。C 侧只提供 `cm_ipc_read_chunk`/`cm_ipc_read_error`/`cm_ipc_write_all`
+  原始块读写原语。
+- 长度安全：从不把 `Bytes` 当 C 字符串；行长来自编码后的字节长度。超过 `max_line_bytes()`
+  的读：继续吞掉该行直到 `\n`/EOF（保持帧同步）后抛 `IpcError`；不截断、不崩溃。
 - UTF-8：`write_line` 用 `@utf8.encode`；`read_line` 用 lossy 解码（非法 UTF-8 变成替换字符，不抛错）。
 - 错误：`read_line` 的对端关闭（`ERROR_BROKEN_PIPE`/`ERROR_PIPE_NOT_CONNECTED`/`ERROR_NO_DATA`）按
   EOF 处理，其他 I/O 错误抛 `IpcError`；`write_line` 的 I/O 错误抛 `IpcError`。错误消息以
@@ -163,7 +164,8 @@ pub fn ensure_dir(path : String) -> Unit raise IpcError
 ## 测试与 gate
 
 ```powershell
-# 本包单测（8 个：names/sanitize、锁、ensure_dir、quote_arg、connect 失败、spawn 失败）
+# 本包单测（15 个：names/sanitize、锁、ensure_dir、quote_arg、connect/spawn 失败、
+# 参数解析、行协议往返/多帧/CRLF/EOF/拒绝换行）
 moon test core/ipc --target native
 # 全仓检查
 moon check --target native

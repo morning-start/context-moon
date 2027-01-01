@@ -15,6 +15,7 @@
 | 5 | `852d8c8` | daemon 日志追加、owner marker、hook 文件大小改用 `@fs` |
 | 6 | `1c3654b` | IPC key 清洗、端点命名、错误码常量改用 MoonBit |
 | 7 | 本地改动（未提交） | `core/exec` 的 `os_name`、`path_exists`、POSIX `which`/`git_bash`、`write_temp`、`remove_file` 改用 MoonBit/`@fs`；`core/ipc` 的 `ensure_dir` 改用 `@fs.mkdir`，POSIX `spawn_detached` 参数解析改用 MoonBit（NUL 分隔 argv 传 C）；新增 11 个 native 单测。`core/exec/stub.c` 1200→1066 行，`core/ipc/ipc_stub.c` 1622→1442 行 |
+| 8 | 本地改动（未提交） | `core/ipc` 的行分帧与 blob 编解码迁到 MoonBit：`read_line`/`write_line` 在 `server.mbt` 实现 16 MiB 上限、LF 切分、CRLF 容忍、超长行排空、未消费尾部缓冲；C 仅保留 `cm_ipc_read_chunk`/`cm_ipc_read_error`/`cm_ipc_write_all` 原始块读写。删除 Windows/POSIX 两份 `cm_ipc_read_line`/`cm_ipc_write_line`/blob 编解码（约 270 行）；新增 3 个行协议单测。`core/ipc/ipc_stub.c` 1442→1171 行 |
 
 迁移引入了 `moonbitlang/async@0.22.7` 及 `async/fs`、`async/stdio`，没有引入 Node
 运行时依赖。
@@ -25,17 +26,19 @@
   和 M1–M5 回归 gate；批次 7 尚未在 Windows 上复跑 gate（容器内无法运行 PowerShell 入口）。
 - Linux：批次 0–6 在 Docker 镜像中通过 32 个 native 单元测试、C surface 检查和 57 项
   smoke 检查；批次 7 后在 Linux 容器内验证通过 43 个 native 单元测试、C surface 检查和
-  57 项 smoke 检查；`tests/linux/check_c_surface.py` 与 Windows `tests/c-surface.ps1`
-  使用同一基线。干净环境需要先运行 `moon update`，入口已包含该步骤。
+  57 项 smoke 检查；批次 8 后为 46 个 native 单元测试、C surface 检查和 57 项 smoke 检查。
+  `tests/linux/check_c_surface.py` 与 Windows `tests/c-surface.ps1` 使用同一基线。干净环境
+  需要先运行 `moon update`，入口已包含该步骤。
 - POSIX bash 门禁：`tests/moonbit-migration.sh` 是 `tests/moonbit-migration.ps1` 的 bash
   对应入口，依次运行 `c-surface`、`moon update`、`moon check`、`moon build`、`moon test`，
   Linux 主机上追加 `tests/linux/smoke.py`，失败时输出 `MOONBIT_MIGRATION_FAILED: <names>`，
   成功输出 `MOONBIT_MIGRATION_OK`。`tests/linux/run.sh` 直接调用该门禁，GitHub Actions
   `Linux test` 因此自动执行；本地可运行 `bash tests/moonbit-migration.sh`。
 - C 基线：`tests/c-surface.json`。生产自维护 C（不含 vendored `sqlite3.c` 与 `spike` 探针）
-  从约 4,390 行经批次 0–6 降到 3,347 行，批次 7 后为 3,032 行（`core/exec/stub.c` 1066、
-  `core/ipc/ipc_stub.c` 1442、`daemon/stub.c` 374、`core/sqlite/shim.c` 129、
-  `core/sqlite/amalgamation.c` 6、`cmd/context-moon/stdio_stub.c` 15）。
+  从约 4,390 行经批次 0–6 降到 3,347 行，批次 7 后为 3,032 行，批次 8 后为 2,761 行
+  （`core/exec/stub.c` 1066、`core/ipc/ipc_stub.c` 1171、`daemon/stub.c` 374、
+  `core/sqlite/shim.c` 129、`core/sqlite/amalgamation.c` 6、
+  `cmd/context-moon/stdio_stub.c` 15）。
 
 ## 保留的 C 边界
 
@@ -43,7 +46,9 @@
 
 - `core/ipc/ipc_stub.c`：命名管道/Unix socket、ACL、锁、detached spawn（含 POSIX
   `setsid` 双 fork 与 Windows `DETACHED_PROCESS`/`CREATE_BREAKAWAY_FROM_JOB`）、
-  `error_text`/`user_id`/`process_id`。`ensure_dir` 与 POSIX 参数分词已迁到 MoonBit。
+  `error_text`/`user_id`/`process_id`，以及 `cm_ipc_read_chunk`/`cm_ipc_read_error`/
+  `cm_ipc_write_all` 原始块读写原语。`ensure_dir`、POSIX 参数分词、行分帧与 blob 编解码
+  已迁到 MoonBit。
 - `core/exec/stub.c`：进程启动与有界输出采集、Job Object/进程组、超时杀进程树、环境清理、
   `reap_and_remove`（POSIX 非子进程无可靠等待原语），以及 Windows `SearchPathW` 语义的
   `which`/`git_bash`（待在 Windows gate 验证后再评估）。
