@@ -12,19 +12,7 @@ uname -a
 cat /etc/os-release | head -3
 moon version --all
 
-echo "=== C surface ratchet ==="
-python3 tests/linux/check_c_surface.py
-
-echo "=== Update MoonBit package registry ==="
-moon update
-
-echo "=== Build all native packages ==="
-moon build --target native
-
-echo "=== Unit tests ==="
-moon test --target native
-
-echo "=== Process-level Linux smoke test ==="
-python3 tests/linux/smoke.py
+echo "=== MoonBit migration gate ==="
+bash tests/moonbit-migration.sh
 
 echo "LINUX_TEST_OK"

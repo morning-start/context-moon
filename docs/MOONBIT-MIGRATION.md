@@ -27,6 +27,11 @@
   smoke 检查；批次 7 后在 Linux 容器内验证通过 43 个 native 单元测试、C surface 检查和
   57 项 smoke 检查；`tests/linux/check_c_surface.py` 与 Windows `tests/c-surface.ps1`
   使用同一基线。干净环境需要先运行 `moon update`，入口已包含该步骤。
+- POSIX bash 门禁：`tests/moonbit-migration.sh` 是 `tests/moonbit-migration.ps1` 的 bash
+  对应入口，依次运行 `c-surface`、`moon update`、`moon check`、`moon build`、`moon test`，
+  Linux 主机上追加 `tests/linux/smoke.py`，失败时输出 `MOONBIT_MIGRATION_FAILED: <names>`，
+  成功输出 `MOONBIT_MIGRATION_OK`。`tests/linux/run.sh` 直接调用该门禁，GitHub Actions
+  `Linux test` 因此自动执行；本地可运行 `bash tests/moonbit-migration.sh`。
 - C 基线：`tests/c-surface.json`。生产自维护 C（不含 vendored `sqlite3.c` 与 `spike` 探针）
   从约 4,390 行经批次 0–6 降到 3,347 行，批次 7 后为 3,032 行（`core/exec/stub.c` 1066、
   `core/ipc/ipc_stub.c` 1442、`daemon/stub.c` 374、`core/sqlite/shim.c` 129、

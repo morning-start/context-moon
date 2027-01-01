@@ -1,21 +1,23 @@
 # Linux 测试
 
-> 状态（2026-12-28）：Linux x86_64 已在本地 Docker 镜像中验证：32 个 native 单元测试、
+> 状态（2027-01-01）：Linux x86_64 已在 Linux 容器内验证：43 个 native 单元测试、
 > C surface ratchet 和 57 项 smoke 检查全部通过；GitHub Actions 使用默认的 Ubuntu 24.04
 > 镜像。macOS 未实测。Linux 验证先在独立 `test` 分支完成，并已并入 `master`。
 
 ## 范围
 
-测试入口是 `tests/linux/run.sh`，容器镜像由 `tests/linux/Dockerfile` 构建，
+测试入口是 `tests/linux/run.sh`，内部调用 POSIX bash 门禁 `tests/moonbit-migration.sh`
+（对应 Windows 的 `tests/moonbit-migration.ps1`）。容器镜像由 `tests/linux/Dockerfile` 构建，
 GitHub Actions 工作流是 `.github/workflows/linux-test.yml`。工作流在 `test`/`master`
 分支的 push、指向这两个分支的 pull request 或手动 `workflow_dispatch` 时运行。
 
-Linux 测试包括：
+Linux 测试（bash 门禁）包括：
 
+- `python3 tests/linux/check_c_surface.py`：检查 C 文件/行数 ratchet 基线；
 - `moon update`：刷新 MoonBit 包注册表并下载 `moonbitlang/async@0.22.7`；
+- `moon check --target native`：类型检查全部 native 包；
 - `moon build --target native`：构建仓库内全部 native 包；
-- `moon test --target native`：32 个 native 单元测试；
-- `tests/linux/check_c_surface.py`：检查 C 文件/行数 ratchet 基线；
+- `moon test --target native`：43 个 native 单元测试（Linux 平台）；
 - `tests/linux/smoke.py`：57 项进程级检查，覆盖：
   - 真实 daemon 与 Unix-domain socket 启动、健康检查；
   - 单实例 `flock` 锁、第二个 daemon 拒绝、清理退出；
@@ -32,10 +34,15 @@ Linux 测试包括：
 
 ## 本地运行
 
-在 Linux/WSL 中：
+在 Linux/WSL 中，可直接运行 bash 门禁（输出 `MOONBIT_MIGRATION_OK`）：
 
 ```bash
-export PATH="$HOME/.moon/bin:$PATH"
+bash tests/moonbit-migration.sh
+```
+
+或运行完整 Linux 测试入口（会先打印环境信息再调用同一门禁，输出 `LINUX_TEST_OK`）：
+
+```bash
 bash tests/linux/run.sh
 ```
 

@@ -5,6 +5,7 @@
 
 # Linux test entry points and container inputs run in Linux tools even when the
 # checkout is on Windows; keep them LF so local Docker matches CI.
+tests/moonbit-migration.sh text eol=lf
 tests/linux/*.sh text eol=lf
 tests/linux/*.py text eol=lf
 tests/linux/Dockerfile text eol=lf
