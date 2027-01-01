@@ -102,6 +102,85 @@ fn env_blob(entries : Array[(String, String)]) -> Bytes {
 }
 
 ///|
+fn append_utf8_codepoint(out : Array[Byte], cp : Int32) -> Unit {
+  if cp < 0x80 {
+    out.push(cp.to_byte())
+  } else if cp < 0x800 {
+    out.push((0xc0 | (cp >> 6)).to_byte())
+    out.push((0x80 | (cp & 0x3f)).to_byte())
+  } else if cp < 0x10000 {
+    out.push((0xe0 | (cp >> 12)).to_byte())
+    out.push((0x80 | ((cp >> 6) & 0x3f)).to_byte())
+    out.push((0x80 | (cp & 0x3f)).to_byte())
+  } else {
+    out.push((0xf0 | (cp >> 18)).to_byte())
+    out.push((0x80 | ((cp >> 12) & 0x3f)).to_byte())
+    out.push((0x80 | ((cp >> 6) & 0x3f)).to_byte())
+    out.push((0x80 | (cp & 0x3f)).to_byte())
+  }
+}
+
+///|
+fn decode_utf16_bom(raw : Bytes, little_endian : Bool) -> String {
+  let units = (raw.length() - 2) / 2
+  let out : Array[Byte] = []
+  let mut i = 0
+  while i < units {
+    let b0 = raw.at(2 + i * 2).to_int()
+    let b1 = raw.at(2 + i * 2 + 1).to_int()
+    let mut cp = if little_endian { b0 | (b1 << 8) } else { (b0 << 8) | b1 }
+    if cp == 0 {
+      i += 1
+      continue
+    }
+    if cp >= 0xd800 && cp <= 0xdbff && i + 1 < units {
+      let nb0 = raw.at(2 + (i + 1) * 2).to_int()
+      let nb1 = raw.at(2 + (i + 1) * 2 + 1).to_int()
+      let next = if little_endian { nb0 | (nb1 << 8) } else { (nb0 << 8) | nb1 }
+      if next >= 0xdc00 && next <= 0xdfff {
+        cp = 0x10000 + ((cp - 0xd800) << 10) + (next - 0xdc00)
+        i += 1
+      } else {
+        cp = 0xfffd
+      }
+    } else if cp >= 0xd800 && cp <= 0xdfff {
+      cp = 0xfffd
+    }
+    append_utf8_codepoint(out, cp)
+    i += 1
+  }
+  @utf8.decode_lossy(Bytes::from_array(out))
+}
+
+///|
+/// Normalize captured child output: decode UTF-16 LE/BE when a UTF-16 BOM is
+/// present and strip a UTF-8 BOM otherwise.
+fn normalize_captured_output(raw : Bytes) -> String {
+  let n = raw.length()
+  if n >= 2 && raw.at(0) == b'\xff' && raw.at(1) == b'\xfe' {
+    return decode_utf16_bom(raw, true)
+  }
+  if n >= 2 && raw.at(0) == b'\xfe' && raw.at(1) == b'\xff' {
+    return decode_utf16_bom(raw, false)
+  }
+  let start = if n >= 3 &&
+    raw.at(0) == b'\xef' &&
+    raw.at(1) == b'\xbb' &&
+    raw.at(2) == b'\xbf' {
+    3
+  } else {
+    0
+  }
+  let out : Array[Byte] = []
+  let mut i = start
+  while i < n {
+    out.push(raw.at(i))
+    i += 1
+  }
+  @utf8.decode_lossy(Bytes::from_array(out))
+}
+
+///|
 pub fn run_raw(
   program : String,
   args : Array[String],
@@ -149,7 +228,7 @@ pub fn run_raw(
     status,
     exit_code: cm_exec_exit_raw(handle),
     pid: cm_exec_pid_raw(handle),
-    output: @utf8.decode_lossy(cm_exec_output_raw(handle)),
+    output: normalize_captured_output(cm_exec_output_raw(handle)),
     error: @utf8.decode_lossy(cm_exec_error_raw(handle)),
     truncated: cm_exec_truncated_raw(handle) != 0,
     background: status == 3,

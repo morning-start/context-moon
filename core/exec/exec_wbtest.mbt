@@ -99,3 +99,72 @@ async test "which resolves an executable absolute path" {
 test "git_bash is empty on POSIX" {
   assert_eq(git_bash(), "")
 }
+
+///|
+fn test_bytes_of(values : Array[Int32]) -> Bytes {
+  let out : Array[Byte] = []
+  for value in values {
+    out.push(value.to_byte())
+  }
+  Bytes::from_array(out)
+}
+
+///|
+test "normalize_captured_output strips UTF-8 BOM and keeps plain UTF-8" {
+  assert_eq(@utf8.decode_lossy(test_bytes_of([104, 105])), "hi")
+  assert_eq(normalize_captured_output(test_bytes_of([104, 105])), "hi")
+  assert_eq(
+    normalize_captured_output(test_bytes_of([0xef, 0xbb, 0xbf, 104, 105])),
+    "hi",
+  )
+}
+
+///|
+test "normalize_captured_output decodes UTF-16 LE and BE BOM" {
+  assert_eq(
+    normalize_captured_output(
+      test_bytes_of([0xff, 0xfe, 104, 0, 105, 0, 10, 0]),
+    ),
+    "hi\n",
+  )
+  assert_eq(
+    normalize_captured_output(
+      test_bytes_of([0xfe, 0xff, 0x4e, 0x2d, 0x65, 0x87]),
+    ),
+    "中文",
+  )
+}
+
+///|
+test "normalize_captured_output handles surrogates, NUL units, and odd tails" {
+  assert_eq(
+    normalize_captured_output(
+      test_bytes_of([0xff, 0xfe, 0x3d, 0xd8, 0x00, 0xde]),
+    ),
+    "😀",
+  )
+  assert_eq(
+    normalize_captured_output(test_bytes_of([0xff, 0xfe, 97, 0, 0, 0, 98, 0])),
+    "ab",
+  )
+  assert_eq(
+    normalize_captured_output(test_bytes_of([0xff, 0xfe, 97, 0, 0x99])),
+    "a",
+  )
+}
+
+///|
+test "normalize_captured_output replaces unpaired surrogates" {
+  assert_eq(
+    normalize_captured_output(test_bytes_of([0xff, 0xfe, 0x00, 0xd8])),
+    "�",
+  )
+  assert_eq(
+    normalize_captured_output(test_bytes_of([0xff, 0xfe, 0x00, 0xde])),
+    "�",
+  )
+  assert_eq(
+    normalize_captured_output(test_bytes_of([0xff, 0xfe, 0x3d, 0xd8, 97, 0])),
+    "�a",
+  )
+}

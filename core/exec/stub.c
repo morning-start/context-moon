@@ -97,93 +97,6 @@ static void free_parts(char **parts, int32_t count) {
   free(parts);
 }
 
-static char *utf16_to_utf8(const uint16_t *src, int32_t units) {
-  int32_t need = 0;
-  for (int32_t i = 0; i < units; i++) {
-    uint16_t c = src[i];
-    if (c == 0) continue;
-    if (c < 0x80) need += 1;
-    else if (c < 0x800) need += 2;
-    else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < units &&
-             src[i + 1] >= 0xDC00 && src[i + 1] <= 0xDFFF) {
-      need += 4;
-      i++;
-    } else need += 3;
-  }
-  char *out = (char *)malloc((size_t)need + 1);
-  if (out == NULL) return NULL;
-  int32_t w = 0;
-  for (int32_t i = 0; i < units; i++) {
-    uint32_t cp = src[i];
-    if (cp == 0) continue;
-    if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < units &&
-        src[i + 1] >= 0xDC00 && src[i + 1] <= 0xDFFF) {
-      cp = 0x10000 + ((cp - 0xD800) << 10) + (src[i + 1] - 0xDC00);
-      i++;
-    } else if (cp >= 0xD800 && cp <= 0xDFFF) {
-      cp = 0xFFFD;
-    }
-    if (cp < 0x80) out[w++] = (char)cp;
-    else if (cp < 0x800) {
-      out[w++] = (char)(0xC0 | (cp >> 6));
-      out[w++] = (char)(0x80 | (cp & 0x3F));
-    } else if (cp < 0x10000) {
-      out[w++] = (char)(0xE0 | (cp >> 12));
-      out[w++] = (char)(0x80 | ((cp >> 6) & 0x3F));
-      out[w++] = (char)(0x80 | (cp & 0x3F));
-    } else {
-      out[w++] = (char)(0xF0 | (cp >> 18));
-      out[w++] = (char)(0x80 | ((cp >> 12) & 0x3F));
-      out[w++] = (char)(0x80 | ((cp >> 6) & 0x3F));
-      out[w++] = (char)(0x80 | (cp & 0x3F));
-    }
-  }
-  out[w] = '\0';
-  return out;
-}
-
-/* Normalize captured output: strip UTF-8 BOM and decode UTF-16 output from
- * Windows PowerShell when a BOM is present. Returns a newly allocated buffer. */
-static char *normalize_output(const char *data, int32_t len, int32_t *out_len) {
-  if (len >= 2 && (unsigned char)data[0] == 0xFF && (unsigned char)data[1] == 0xFE) {
-    int32_t units = (len - 2) / 2;
-    uint16_t *tmp = (uint16_t *)malloc((size_t)units * sizeof(uint16_t) + 2);
-    if (tmp == NULL) { *out_len = 0; char *e = (char *)calloc(1, 1); return e; }
-    for (int32_t i = 0; i < units; i++) {
-      tmp[i] = (uint16_t)((unsigned char)data[2 + i * 2] |
-                          ((uint16_t)(unsigned char)data[2 + i * 2 + 1] << 8));
-    }
-    char *conv = utf16_to_utf8(tmp, units);
-    free(tmp);
-    if (conv == NULL) { *out_len = 0; return (char *)calloc(1, 1); }
-    *out_len = (int32_t)strlen(conv);
-    return conv;
-  }
-  if (len >= 2 && (unsigned char)data[0] == 0xFE && (unsigned char)data[1] == 0xFF) {
-    int32_t units = (len - 2) / 2;
-    uint16_t *tmp = (uint16_t *)malloc((size_t)units * sizeof(uint16_t) + 2);
-    if (tmp == NULL) { *out_len = 0; return (char *)calloc(1, 1); }
-    for (int32_t i = 0; i < units; i++) {
-      tmp[i] = (uint16_t)((unsigned char)data[2 + i * 2 + 1] |
-                          ((uint16_t)(unsigned char)data[2 + i * 2] << 8));
-    }
-    char *conv = utf16_to_utf8(tmp, units);
-    free(tmp);
-    if (conv == NULL) { *out_len = 0; return (char *)calloc(1, 1); }
-    *out_len = (int32_t)strlen(conv);
-    return conv;
-  }
-  int32_t start = 0;
-  if (len >= 3 && (unsigned char)data[0] == 0xEF && (unsigned char)data[1] == 0xBB &&
-      (unsigned char)data[2] == 0xBF) {
-    start = 3;
-  }
-  char *out = dup_bytes(data + start, len - start);
-  if (out == NULL) out = (char *)calloc(1, 1);
-  *out_len = len - start;
-  return out;
-}
-
 #ifdef _WIN32
 
 static wchar_t *wide_from_utf8(const char *s, int32_t n) {
@@ -732,12 +645,9 @@ static int32_t windows_run(moonbit_bytes_t program_blob, moonbit_bytes_t args_bl
       int32_t to_read = total > 0x7FFFFFFF ? 0x7FFFFFFF : (int32_t)total;
       if (to_read > 0) ReadFile(hOut, raw, (DWORD)to_read, &got, NULL);
       raw[got] = '\0';
-      int32_t out_len = 0;
-      char *normalized = normalize_output(raw, (int32_t)got, &out_len);
-      free(raw);
       free(r->output);
-      r->output = normalized == NULL ? (char *)calloc(1, 1) : normalized;
-      r->output_len = normalized == NULL ? 0 : out_len;
+      r->output = raw;
+      r->output_len = (int32_t)got;
     }
     CloseHandle(hOut);
     DeleteFileW(tmp_path);
@@ -949,12 +859,9 @@ static int32_t posix_run(moonbit_bytes_t program_blob, moonbit_bytes_t args_blob
         ssize_t got = read(fd, raw, (size_t)size);
         if (got < 0) got = 0;
         raw[got] = '\0';
-        int32_t out_len = 0;
-        char *normalized = normalize_output(raw, (int32_t)got, &out_len);
-        free(raw);
         free(r->output);
-        r->output = normalized == NULL ? (char *)calloc(1, 1) : normalized;
-        r->output_len = normalized == NULL ? 0 : out_len;
+        r->output = raw;
+        r->output_len = (int32_t)got;
       }
       close(fd);
     }
