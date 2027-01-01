@@ -1,16 +1,17 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "morning-start/context-moon/core/tools"
 
 import {
+  "moonbitlang/core/json",
   "morning-start/context-moon/core/store",
 }
 
 // Values
-pub async fn call(@store.Store, String, String, String, String, Json) -> ToolOutcome raise ToolError
+pub async fn call(@store.Store, String, String, String, String, @json.Json) -> ToolOutcome raise ToolError
 
-pub async fn call_at(@store.Store, String, String, String, String, String, Json) -> ToolOutcome raise ToolError
+pub async fn call_at(@store.Store, String, String, String, String, String, @json.Json) -> ToolOutcome raise ToolError
 
-pub fn list_tools() -> Array[Json]
+pub fn list_tools() -> Array[@json.Json]
 
 // Errors
 pub(all) suberror ToolError {

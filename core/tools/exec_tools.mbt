@@ -222,7 +222,7 @@ fn reject_nul(value : String, what : String) -> Unit raise ToolError {
 }
 
 ///|
-fn which_first(candidates : Array[String]) -> String {
+async fn which_first(candidates : Array[String]) -> String noraise {
   for candidate in candidates {
     let found = @exec.which(candidate)
     if found != "" {
@@ -233,7 +233,7 @@ fn which_first(candidates : Array[String]) -> String {
 }
 
 ///|
-fn shell_invocation(
+async fn shell_invocation(
   language : String,
   code : String,
 ) -> (String, Array[String]) raise ToolError {
@@ -263,7 +263,10 @@ fn shell_invocation(
 }
 
 ///|
-fn plan_exec(language : String, code : String) -> ExecPlan raise ToolError {
+async fn plan_exec(
+  language : String,
+  code : String,
+) -> ExecPlan raise ToolError {
   let env : Array[(String, String)] = [
     ("NO_COLOR", "1"),
     ("FORCE_COLOR", "0"),
@@ -415,7 +418,7 @@ fn exec_search_footer(intent : String, label : String) -> String {
 }
 
 ///|
-fn ctx_execute(
+async fn ctx_execute(
   store : @store.Store,
   session_id : String,
   worktree : String,
@@ -750,7 +753,7 @@ fn batch_footer(queries : Array[String], label : String) -> String {
 }
 
 ///|
-fn ctx_batch(
+async fn ctx_batch(
   store : @store.Store,
   session_id : String,
   worktree : String,

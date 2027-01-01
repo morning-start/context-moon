@@ -63,7 +63,7 @@ async fn log_line(message : String) -> Unit noraise {
 }
 
 ///|
-fn ensure_runtime_dirs() -> Unit raise DaemonError {
+async fn ensure_runtime_dirs() -> Unit raise DaemonError {
   @ipc.ensure_dir(data_root() + "/context-moon/run") catch {
     @ipc.IpcError(m) => raise DaemonError(m)
   }

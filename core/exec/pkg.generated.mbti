@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "morning-start/context-moon/core/exec"
 
 // Values
@@ -14,19 +14,19 @@ pub fn git_bash() -> String
 
 pub fn os_name() -> String
 
-pub fn path_exists(String) -> Bool
+pub async fn path_exists(String) -> Bool noraise
 
 pub fn reap_and_remove(Int32, String) -> Unit
 
-pub fn remove_file(String) -> Unit
+pub async fn remove_file(String) -> Unit noraise
 
 pub fn run(String, Array[String], String, Array[(String, String)], Int64, Bool) -> ExecResult
 
 pub fn run_raw(String, Array[String], String, Array[(String, String)], Array[String], Int64, Bool, String) -> ExecResult
 
-pub fn which(String) -> String
+pub async fn which(String) -> String noraise
 
-pub fn write_temp(String, String) -> String
+pub async fn write_temp(String, String) -> String noraise
 
 // Errors
 pub(all) suberror ExecError {

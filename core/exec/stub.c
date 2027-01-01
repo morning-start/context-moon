@@ -315,21 +315,6 @@ MOONBIT_FFI_EXPORT moonbit_bytes_t cm_exec_which(moonbit_bytes_t program) {
   return out;
 }
 
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_exec_os(void) {
-  return bytes_from_c("windows", 7);
-}
-
-MOONBIT_FFI_EXPORT int32_t cm_exec_path_exists(moonbit_bytes_t path) {
-  char *p = dup_bytes((const char *)path, Moonbit_array_length(path));
-  if (p == NULL) return 0;
-  wchar_t *w = wide_from_utf8(p, -1);
-  free(p);
-  if (w == NULL) return 0;
-  DWORD attr = GetFileAttributesW(w);
-  free(w);
-  return attr != INVALID_FILE_ATTRIBUTES ? 1 : 0;
-}
-
 static wchar_t *git_bash_path(void) {
   const wchar_t *names[] = { L"git.exe", L"git" };
   for (int i = 0; i < 2; i++) {
@@ -812,42 +797,6 @@ static char *resolve_program(const char *name) {
   return NULL;
 }
 
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_exec_which(moonbit_bytes_t program) {
-  char *p = dup_bytes((const char *)program, Moonbit_array_length(program));
-  if (p == NULL) return moonbit_make_bytes(0, 0);
-  char *resolved = resolve_program(p);
-  free(p);
-  if (resolved == NULL) return moonbit_make_bytes(0, 0);
-  moonbit_bytes_t out = moonbit_make_bytes((int32_t)strlen(resolved), 0);
-  if (out != NULL) memcpy(out, resolved, strlen(resolved));
-  free(resolved);
-  return out;
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_exec_os(void) {
-  const char *name = "linux";
-#if defined(__APPLE__)
-  name = "darwin";
-#endif
-  int32_t len = (int32_t)strlen(name);
-  moonbit_bytes_t out = moonbit_make_bytes(len, 0);
-  if (out != NULL) memcpy(out, name, (size_t)len);
-  return out;
-}
-
-MOONBIT_FFI_EXPORT int32_t cm_exec_path_exists(moonbit_bytes_t path) {
-  char *p = dup_bytes((const char *)path, Moonbit_array_length(path));
-  if (p == NULL) return 0;
-  struct stat st;
-  int ok = stat(p, &st) == 0 ? 1 : 0;
-  free(p);
-  return ok;
-}
-
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_exec_git_bash(void) {
-  return moonbit_make_bytes(0, 0);
-}
-
 static int create_temp_script(const char *ext, const char *prefix, char **out_path, int *out_fd) {
   const char *tmp = getenv("TMPDIR");
   if (tmp == NULL || tmp[0] == '\0') tmp = "/tmp";
@@ -1085,89 +1034,6 @@ MOONBIT_FFI_EXPORT void cm_exec_free(int64_t handle) {
   free(r->output);
   free(r->error);
   free(r);
-}
-
-/* Write a temporary script file and return its path (UTF-8). `ext` is without
- * the leading dot. PowerShell scripts get a UTF-8 BOM so Windows PowerShell
- * 5.1 decodes non-ASCII source correctly. Returns empty on failure. */
-MOONBIT_FFI_EXPORT moonbit_bytes_t cm_exec_write_temp(moonbit_bytes_t ext_blob, moonbit_bytes_t content_blob) {
-  char *ext = dup_bytes((const char *)ext_blob, Moonbit_array_length(ext_blob));
-  if (ext == NULL) return moonbit_make_bytes(0, 0);
-  for (char *p = ext; *p; p++) {
-    if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
-          (*p >= '0' && *p <= '9'))) {
-      *p = '\0';
-      break;
-    }
-  }
-  int32_t content_len = Moonbit_array_length(content_blob);
-#ifdef _WIN32
-  wchar_t ext_w[32];
-  ext_w[0] = L'.';
-  MultiByteToWideChar(CP_UTF8, 0, ext, -1, ext_w + 1, 30);
-  wchar_t tmpdir[MAX_PATH + 2];
-  DWORD n = GetTempPathW(MAX_PATH + 1, tmpdir);
-  if (n == 0) { free(ext); return moonbit_make_bytes(0, 0); }
-  static volatile LONG counter = 0;
-  wchar_t *path = (wchar_t *)malloc((wcslen(tmpdir) + 96) * sizeof(wchar_t));
-  if (path == NULL) { free(ext); return moonbit_make_bytes(0, 0); }
-  HANDLE h = INVALID_HANDLE_VALUE;
-  for (int attempt = 0; attempt < 64; attempt++) {
-    LONG c = InterlockedIncrement(&counter);
-    size_t need = wcslen(tmpdir) + 96;
-    _snwprintf(path, need, L"%scm-exec-%lu-%llu-%ld%s%s", tmpdir,
-               (unsigned long)GetCurrentProcessId(), (unsigned long long)GetTickCount64(),
-               (long)c, ext[0] != '\0' ? L"." : L"", ext[0] != '\0' ? ext_w + 1 : L"");
-    h = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_NEW,
-                    FILE_ATTRIBUTE_TEMPORARY, NULL);
-    if (h != INVALID_HANDLE_VALUE) break;
-  }
-  if (h == INVALID_HANDLE_VALUE) { free(path); free(ext); return moonbit_make_bytes(0, 0); }
-  DWORD written = 0;
-  if (strcmp(ext, "ps1") == 0) {
-    const unsigned char bom[3] = { 0xEF, 0xBB, 0xBF };
-    WriteFile(h, bom, 3, &written, NULL);
-  }
-  WriteFile(h, content_blob, (DWORD)content_len, &written, NULL);
-  CloseHandle(h);
-  char *u = utf8_from_wide(path);
-  free(path);
-  free(ext);
-  if (u == NULL) return moonbit_make_bytes(0, 0);
-  moonbit_bytes_t out = bytes_from_c(u, (int32_t)strlen(u));
-  free(u);
-  return out;
-#else
-  char ext_dot[40];
-  if (ext[0] != '\0') snprintf(ext_dot, sizeof(ext_dot), ".%s", ext);
-  else ext_dot[0] = '\0';
-  char *path = NULL;
-  int fd = -1;
-  if (!create_temp_script(ext_dot, "cm-exec-", &path, &fd)) {
-    free(ext);
-    return moonbit_make_bytes(0, 0);
-  }
-  write(fd, content_blob, (size_t)content_len);
-  close(fd);
-  int32_t len = (int32_t)strlen(path);
-  moonbit_bytes_t out = moonbit_make_bytes(len, 0);
-  if (out != NULL) memcpy(out, path, (size_t)len);
-  free(path);
-  free(ext);
-  return out;
-#endif
-}
-
-MOONBIT_FFI_EXPORT void cm_exec_remove(moonbit_bytes_t path_blob) {
-  char *p = dup_bytes((const char *)path_blob, Moonbit_array_length(path_blob));
-  if (p == NULL) return;
-#ifdef _WIN32
-  wchar_t *w = wide_from_utf8(p, -1);
-  if (w != NULL) { DeleteFileW(w); free(w); }
-#else
-  unlink(p);
-#endif
-  free(p);
 }
 
 /* Wait for a background process id and then remove its temporary script. Used

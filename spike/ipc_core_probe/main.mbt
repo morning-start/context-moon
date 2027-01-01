@@ -247,7 +247,7 @@ fn connect_fail_run() -> Int32 {
 }
 
 ///|
-fn mkdir_run(path : String) -> Int32 {
+async fn mkdir_run(path : String) -> Int32 {
   @ipc.ensure_dir(path) catch {
     @ipc.IpcError(msg) => {
       println("MKDIR_FAIL msg=" + msg)
@@ -259,7 +259,7 @@ fn mkdir_run(path : String) -> Int32 {
 }
 
 ///|
-fn marker_run(path : String) -> Int32 {
+async fn marker_run(path : String) -> Int32 {
   @ipc.ensure_dir(path) catch {
     @ipc.IpcError(_) => return 1
   }
@@ -280,7 +280,7 @@ fn spawn_run(exe : String, marker_dir : String) -> Int32 {
 }
 
 ///|
-fn main {
+async fn main {
   let args = @env.args()
   let mode = if args.length() > 1 { args[1] } else { "" }
   let code = if mode == "serve" {

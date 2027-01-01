@@ -684,85 +684,6 @@ MOONBIT_FFI_EXPORT void cm_ipc_conn_close(int64_t ch) {
 }
 
 /* ------------------------------------------------------------------ */
-/* directories                                                         */
-/* ------------------------------------------------------------------ */
-
-static int32_t cm_ensure_one_dir(wchar_t *path) {
-  DWORD attrs = GetFileAttributesW(path);
-  if (attrs != INVALID_FILE_ATTRIBUTES) {
-    return (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0 ? 0 : (int32_t)ERROR_DIRECTORY;
-  }
-  if (CreateDirectoryW(path, NULL)) return 0;
-  DWORD e = GetLastError();
-  if (e == ERROR_ALREADY_EXISTS) {
-    attrs = GetFileAttributesW(path);
-    if (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0) {
-      return 0;
-    }
-    return (int32_t)ERROR_DIRECTORY;
-  }
-  return (int32_t)(e != 0 ? e : ERROR_INVALID_HANDLE);
-}
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_ensure_dir(moonbit_bytes_t path_b) {
-  int32_t n = cm_len(path_b);
-  if (n <= 0) return (int32_t)ERROR_INVALID_NAME;
-  wchar_t *w = cm_dup_utf8_wide((const char *)path_b, n);
-  if (w == NULL) return (int32_t)ERROR_NO_UNICODE_TRANSLATION;
-  size_t len = wcslen(w);
-  for (size_t i = 0; i < len; i++) {
-    if (w[i] == L'/') w[i] = L'\\';
-  }
-  while (len > 1 && w[len - 1] == L'\\') {
-    /* Keep "C:\\" intact; strip other trailing separators. */
-    if (len == 3 && w[1] == L':' && w[2] == L'\\') break;
-    w[--len] = 0;
-  }
-  if (len == 0) {
-    free(w);
-    return (int32_t)ERROR_INVALID_NAME;
-  }
-  /* Root prefix that must not be created: drive (C:) or UNC (\\srv\share). */
-  size_t root_len = 0;
-  if (len >= 2 && w[1] == L':') {
-    root_len = 2;
-  } else if (len >= 2 && w[0] == L'\\' && w[1] == L'\\') {
-    int parts = 0;
-    size_t i = 2;
-    while (i < len) {
-      if (w[i] == L'\\') {
-        parts++;
-        if (parts == 2) {
-          root_len = i;
-          break;
-        }
-      }
-      i++;
-    }
-    if (root_len == 0) {
-      /* "\\server\share" without a trailing component is the root itself. */
-      free(w);
-      return 0;
-    }
-  }
-  int32_t rc = 0;
-  for (size_t i = root_len + 1; i < len; i++) {
-    if (w[i] == L'\\') {
-      w[i] = 0;
-      rc = cm_ensure_one_dir(w);
-      w[i] = L'\\';
-      if (rc != 0) {
-        free(w);
-        return rc;
-      }
-    }
-  }
-  rc = cm_ensure_one_dir(w);
-  free(w);
-  return rc;
-}
-
-/* ------------------------------------------------------------------ */
 /* detached spawn                                                      */
 /* ------------------------------------------------------------------ */
 
@@ -1403,120 +1324,8 @@ MOONBIT_FFI_EXPORT void cm_ipc_conn_close(int64_t ch) {
 }
 
 /* ------------------------------------------------------------------ */
-/* directories                                                         */
+/* detached spawn                                                      */
 /* ------------------------------------------------------------------ */
-
-MOONBIT_FFI_EXPORT int32_t cm_ipc_ensure_dir(moonbit_bytes_t path_b) {
-  int32_t n = cm_len(path_b);
-  if (n <= 0) return EINVAL;
-  char *path = cm_dup_bytes((const char *)path_b, n);
-  if (path == NULL) return ENOMEM;
-  int rc = cm_mkdir_p(path, 0700);
-  free(path);
-  return rc;
-}
-
-/* ------------------------------------------------------------------ */
-/* detached spawn and POSIX shell quoting                              */
-/* ------------------------------------------------------------------ */
-
-static int cm_is_suffix_space(unsigned char c) {
-  return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-}
-
-/* Split a command suffix using POSIX shell word rules for quoting and
- * backslash escapes. This is not a full shell: no expansion, globbing,
- * redirection, or operators are interpreted. */
-static int cm_split_suffix(const char *suffix, char ***out_argv,
-                           int *out_argc) {
-  size_t cap = 8;
-  int argc = 0;
-  char **argv = (char **)calloc(cap, sizeof(char *));
-  if (argv == NULL) return ENOMEM;
-  const char *p = suffix;
-  while (*p != '\0') {
-    while (*p != '\0' && cm_is_suffix_space((unsigned char)*p)) p++;
-    if (*p == '\0') break;
-    size_t buf_cap = 64, buf_len = 0;
-    char *word = (char *)malloc(buf_cap);
-    if (word == NULL) goto oom;
-    int quote = 0;
-    while (*p != '\0') {
-      unsigned char c = (unsigned char)*p;
-      if (quote == 0 && cm_is_suffix_space(c)) break;
-      if (buf_len + 2 > buf_cap) {
-        size_t next = buf_cap * 2;
-        char *grown = (char *)realloc(word, next);
-        if (grown == NULL) {
-          free(word);
-          goto oom;
-        }
-        word = grown;
-        buf_cap = next;
-      }
-      if (quote == 0) {
-        if (c == '\'') {
-          quote = 1;
-          p++;
-        } else if (c == '"') {
-          quote = 2;
-          p++;
-        } else if (c == '\\' && p[1] != '\0') {
-          word[buf_len++] = p[1];
-          p += 2;
-        } else {
-          word[buf_len++] = (char)c;
-          p++;
-        }
-      } else if (quote == 1) {
-        if (c == '\'') {
-          quote = 0;
-          p++;
-        } else {
-          word[buf_len++] = (char)c;
-          p++;
-        }
-      } else {
-        if (c == '"') {
-          quote = 0;
-          p++;
-        } else if (c == '\\' && (p[1] == '"' || p[1] == '\\' || p[1] == '$' ||
-                                  p[1] == '`' || p[1] == '\n')) {
-          word[buf_len++] = p[1];
-          p += 2;
-        } else {
-          word[buf_len++] = (char)c;
-          p++;
-        }
-      }
-    }
-    if (quote != 0) {
-      free(word);
-      for (int i = 0; i < argc; i++) free(argv[i]);
-      free(argv);
-      return EINVAL;
-    }
-    word[buf_len] = '\0';
-    if ((size_t)argc == cap) {
-      size_t next = cap * 2;
-      char **grown = (char **)realloc(argv, next * sizeof(char *));
-      if (grown == NULL) {
-        free(word);
-        goto oom;
-      }
-      argv = grown;
-      cap = next;
-    }
-    argv[argc++] = word;
-  }
-  *out_argv = argv;
-  *out_argc = argc;
-  return 0;
-oom:
-  for (int i = 0; i < argc; i++) free(argv[i]);
-  free(argv);
-  return ENOMEM;
-}
 
 static void cm_close_fds_except(int keep) {
   long max_fd = sysconf(_SC_OPEN_MAX);
@@ -1579,43 +1388,54 @@ static int cm_spawn_exec(const char *exe, char **argv) {
   return 0;
 }
 
+/* `args_b` holds the already-parsed arguments as consecutive NUL-terminated
+ * UTF-8 strings (see `encode_args_blob` in process.mbt). Each argument
+ * contributes exactly one NUL byte, so empty arguments remain distinct. */
 MOONBIT_FFI_EXPORT int32_t cm_ipc_spawn_detached(moonbit_bytes_t exe_b,
-                                                 moonbit_bytes_t suffix_b) {
+                                                 moonbit_bytes_t args_b) {
   int32_t en = cm_len(exe_b);
-  int32_t sn = cm_len(suffix_b);
+  int32_t an = cm_len(args_b);
   if (en <= 0) return EINVAL;
   char *exe = cm_dup_bytes((const char *)exe_b, en);
-  char *suffix = cm_dup_bytes((const char *)suffix_b, sn);
-  if (exe == NULL || suffix == NULL) {
+  if (exe == NULL) return ENOMEM;
+  if (an <= 0) {
+    char *argv_empty[2] = { exe, NULL };
+    int rc = cm_spawn_exec(exe, argv_empty);
     free(exe);
-    free(suffix);
-    return ENOMEM;
-  }
-  char **args = NULL;
-  int argc = 0;
-  int rc = cm_split_suffix(suffix, &args, &argc);
-  if (rc != 0) {
-    free(exe);
-    free(suffix);
     return rc;
+  }
+  if (args_b[an - 1] != '\0') {
+    free(exe);
+    return EINVAL;
+  }
+  int argc = 0;
+  for (int32_t i = 0; i < an; i++) {
+    if (args_b[i] == '\0') argc++;
+  }
+  char *args = cm_dup_bytes((const char *)args_b, an);
+  if (args == NULL) {
+    free(exe);
+    return ENOMEM;
   }
   char **argv = (char **)calloc((size_t)argc + 2, sizeof(char *));
   if (argv == NULL) {
-    for (int i = 0; i < argc; i++) free(args[i]);
     free(args);
     free(exe);
-    free(suffix);
     return ENOMEM;
   }
   argv[0] = exe;
-  for (int i = 0; i < argc; i++) argv[i + 1] = args[i];
+  char *cursor = args;
+  for (int i = 0; i < argc; i++) {
+    argv[i + 1] = cursor;
+    cursor = strchr(cursor, '\0');
+    if (cursor == NULL) break;
+    cursor++;
+  }
   argv[argc + 1] = NULL;
-  rc = cm_spawn_exec(exe, argv);
+  int rc = cm_spawn_exec(exe, argv);
   free(argv);
-  for (int i = 0; i < argc; i++) free(args[i]);
   free(args);
   free(exe);
-  free(suffix);
   return rc;
 }
 

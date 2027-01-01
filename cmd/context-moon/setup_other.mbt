@@ -15,7 +15,7 @@ fn setup_ps_quote(value : String) -> String {
 }
 
 ///|
-fn setup_find_dsh() -> String {
+async fn setup_find_dsh() -> String noraise {
   let direct = @exec.which("dsh")
   if direct != "" {
     return direct
@@ -55,12 +55,12 @@ fn setup_find_dsh() -> String {
 }
 
 ///|
-fn setup_run_tool(
+async fn setup_run_tool(
   program : String,
   args : Array[String],
   cwd : String,
   env_set : Array[(String, String)],
-) -> @exec.ExecResult {
+) -> @exec.ExecResult noraise {
   let lower = setup_norm_path(program)
   if @exec.os_name() == "windows" &&
     (lower.has_suffix(".cmd") || lower.has_suffix(".bat")) {
@@ -87,7 +87,7 @@ fn setup_run_tool(
 }
 
 ///|
-fn setup_codex_ok(
+async fn setup_codex_ok(
   codex : String,
   args : Array[String],
   codex_home : String,
@@ -109,7 +109,7 @@ fn setup_codex_ok(
 }
 
 ///|
-fn setup_codex_marketplace_path(
+async fn setup_codex_marketplace_path(
   codex : String,
   codex_home : String,
   cwd : String,
@@ -163,7 +163,7 @@ priv struct CodexPluginState {
 }
 
 ///|
-fn setup_codex_plugin_state(
+async fn setup_codex_plugin_state(
   codex : String,
   codex_home : String,
   cwd : String,
@@ -208,7 +208,7 @@ fn setup_codex_plugin_state(
 }
 
 ///|
-fn setup_codex_mcp_agent_ok(
+async fn setup_codex_mcp_agent_ok(
   codex : String,
   codex_home : String,
   cwd : String,
@@ -356,7 +356,7 @@ async fn setup_codex_cleanup_plan(
 }
 
 ///|
-fn setup_codex_verify(
+async fn setup_codex_verify(
   codex : String,
   codex_home : String,
   cwd : String,
@@ -710,7 +710,7 @@ async fn setup_dsh_state(
 }
 
 ///|
-fn setup_dsh_ok(
+async fn setup_dsh_ok(
   dsh : String,
   args : Array[String],
   dsh_home : String,
@@ -833,7 +833,9 @@ async fn setup_dsh_apply(profile : String, as_json : Bool) -> Int32 {
       if installed {
         let _ = setup_run_tool(
           dsh,
-          ["plugin", "--profile", profile, "remove", "@morning-start/dsh-context-moon"],
+          [
+            "plugin", "--profile", profile, "remove", "@morning-start/dsh-context-moon",
+          ],
           cwd,
           [("DSH_HOME", dsh_home)],
         )
@@ -903,7 +905,9 @@ async fn setup_dsh_remove(profile : String, as_json : Bool) -> Int32 {
   try {
     let _ = setup_dsh_ok(
       dsh,
-      ["plugin", "--profile", profile, "remove", "@morning-start/dsh-context-moon"],
+      [
+        "plugin", "--profile", profile, "remove", "@morning-start/dsh-context-moon",
+      ],
       dsh_home,
       cwd,
     )

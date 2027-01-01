@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "morning-start/context-moon/core/ipc"
 
 // Values
@@ -16,7 +16,7 @@ pub fn detach(Conn) -> Unit
 
 pub fn disconnect(Conn) -> Unit
 
-pub fn ensure_dir(String) -> Unit raise IpcError
+pub async fn ensure_dir(String) -> Unit raise IpcError
 
 pub fn error_text(Int32) -> String
 

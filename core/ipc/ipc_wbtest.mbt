@@ -50,7 +50,7 @@ test "lock_acquire is process-wide single instance" {
 }
 
 ///|
-test "ensure_dir creates nested directories idempotently" {
+async test "ensure_dir creates nested directories idempotently" {
   let base = match @env.get_env_var("TMPDIR") {
     Some(v) if v != "" => v
     _ =>
@@ -68,7 +68,7 @@ test "ensure_dir creates nested directories idempotently" {
 }
 
 ///|
-test "ensure_dir rejects an empty path" {
+async test "ensure_dir rejects an empty path" {
   let msg = try {
     ensure_dir("")
     ""
@@ -125,4 +125,51 @@ test "spawn_detached reports a missing executable" {
     IpcError(m) => m
   }
   assert_true(msg.contains("spawn_detached"))
+}
+
+///|
+test "parse_command_line_suffix follows POSIX word rules" {
+  assert_eq(parse_command_line_suffix(""), [])
+  assert_eq(parse_command_line_suffix("  \t\n "), [])
+  assert_eq(parse_command_line_suffix("--flag value"), ["--flag", "value"])
+  assert_eq(parse_command_line_suffix("'a b' c"), ["a b", "c"])
+  assert_eq(parse_command_line_suffix("a\\ b c"), ["a b", "c"])
+  assert_eq(parse_command_line_suffix("\"a \\\"b\\\" c\""), ["a \"b\" c"])
+  assert_eq(parse_command_line_suffix("''"), [""])
+  assert_eq(parse_command_line_suffix("a'b c'd"), ["ab cd"])
+  let msg = try {
+    ignore(parse_command_line_suffix("'abc"))
+    ""
+  } catch {
+    IpcError(m) => m
+  }
+  assert_true(msg.contains("unterminated"))
+  let msg2 = try {
+    ignore(parse_command_line_suffix("\"abc"))
+    ""
+  } catch {
+    IpcError(m) => m
+  }
+  assert_true(msg2.contains("unterminated"))
+}
+
+///|
+test "parse_command_line_suffix round-trips quote_arg on POSIX" {
+  if is_windows() {
+    return
+  }
+  let args = ["", "a b", "a'b", "plain", "C:\\some path\\", "x\"y", "tab\there"]
+  let suffix = args.map(quote_arg).join(" ")
+  assert_eq(parse_command_line_suffix(suffix), args)
+}
+
+///|
+test "encode_args_blob keeps empty arguments distinct" {
+  let blob = encode_args_blob(["a", "", "b"])
+  assert_eq(blob.length(), 5)
+  assert_eq(blob.at(0).to_int(), 97)
+  assert_eq(blob.at(1).to_int(), 0)
+  assert_eq(blob.at(2).to_int(), 0)
+  assert_eq(blob.at(3).to_int(), 98)
+  assert_eq(blob.at(4).to_int(), 0)
 }

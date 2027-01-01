@@ -11,8 +11,8 @@
   ],
   "files": {
     "cmd/context-moon/stdio_stub.c": 15,
-    "core/exec/stub.c": 1200,
-    "core/ipc/ipc_stub.c": 1622,
+    "core/exec/stub.c": 1066,
+    "core/ipc/ipc_stub.c": 1442,
     "core/sqlite/amalgamation.c": 6,
     "core/sqlite/shim.c": 130,
     "daemon/stub.c": 374,

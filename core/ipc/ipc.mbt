@@ -67,10 +67,6 @@ extern "c" fn cm_ipc_error_text_raw(code : Int32) -> Bytes = "cm_ipc_error_text"
 extern "c" fn cm_ipc_process_id_raw() -> Int32 = "cm_ipc_process_id"
 
 ///|
-#borrow(path)
-extern "c" fn cm_ipc_ensure_dir_raw(path : Bytes) -> Int32 = "cm_ipc_ensure_dir"
-
-///|
 #borrow(exe_path, suffix)
 extern "c" fn cm_ipc_spawn_detached_raw(
   exe_path : Bytes,

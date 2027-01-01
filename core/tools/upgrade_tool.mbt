@@ -1,5 +1,5 @@
 ///|
-fn upgrade_tool_cli() -> String {
+async fn upgrade_tool_cli() -> String noraise {
   match @env.get_env_var("CONTEXT_MOON_BIN") {
     Some(value) if value != "" => return value
     _ => ()
@@ -109,7 +109,7 @@ fn upgrade_tool_agent_result(
 }
 
 ///|
-fn ctx_upgrade(
+async fn ctx_upgrade(
   store : @store.Store,
   worktree : String,
   agent : String,

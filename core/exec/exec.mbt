@@ -68,29 +68,13 @@ extern "c" fn cm_exec_error_raw(handle : Int64) -> Bytes = "cm_exec_error"
 extern "c" fn cm_exec_free_raw(handle : Int64) -> Unit = "cm_exec_free"
 
 ///|
+#cfg(platform="windows")
 #borrow(program)
 extern "c" fn cm_exec_which_raw(program : Bytes) -> Bytes = "cm_exec_which"
 
 ///|
-extern "c" fn cm_exec_os_raw() -> Bytes = "cm_exec_os"
-
-///|
-#borrow(path)
-extern "c" fn cm_exec_path_exists_raw(path : Bytes) -> Int32 = "cm_exec_path_exists"
-
-///|
+#cfg(platform="windows")
 extern "c" fn cm_exec_git_bash_raw() -> Bytes = "cm_exec_git_bash"
-
-///|
-#borrow(ext_blob, content_blob)
-extern "c" fn cm_exec_write_temp_raw(
-  ext_blob : Bytes,
-  content_blob : Bytes,
-) -> Bytes = "cm_exec_write_temp"
-
-///|
-#borrow(path_blob)
-extern "c" fn cm_exec_remove_raw(path_blob : Bytes) -> Unit = "cm_exec_remove"
 
 ///|
 #borrow(path_blob)
@@ -189,35 +173,187 @@ pub fn run(
 }
 
 ///|
-pub fn which(program : String) -> String {
+#cfg(platform="windows")
+fn which_impl(program : String) -> String {
   @utf8.decode_lossy(cm_exec_which_raw(@utf8.encode(program)))
 }
 
 ///|
+#cfg(not(platform="windows"))
+async fn is_executable_file(path : String) -> Bool noraise {
+  let kind = @fs.kind(path) catch { _ => return false }
+  guard kind is Regular else { return false }
+  @fs.can_execute(path) catch {
+    _ => false
+  }
+}
+
+///|
+#cfg(not(platform="windows"))
+async fn which_impl(program : String) -> String noraise {
+  if program == "" {
+    return ""
+  }
+  if program.contains("/") {
+    return if is_executable_file(program) { program } else { "" }
+  }
+  let path = match @env.get_env_var("PATH") {
+    Some(value) => value
+    None => "/usr/bin:/bin"
+  }
+  for dir in path.split(":") {
+    if dir == "" {
+      continue
+    }
+    let dir_owned = dir.to_owned()
+    let candidate = if dir_owned.has_suffix("/") {
+      dir_owned + program
+    } else {
+      dir_owned + "/" + program
+    }
+    if is_executable_file(candidate) {
+      return candidate
+    }
+  }
+  ""
+}
+
+///|
+pub async fn which(program : String) -> String noraise {
+  which_impl(program)
+}
+
+///|
+#cfg(platform="windows")
+fn os_name_impl() -> String {
+  "windows"
+}
+
+///|
+#cfg(platform="macos")
+fn os_name_impl() -> String {
+  "darwin"
+}
+
+///|
+#cfg(not(any(platform="windows", platform="macos")))
+fn os_name_impl() -> String {
+  "linux"
+}
+
+///|
 pub fn os_name() -> String {
-  @utf8.decode_lossy(cm_exec_os_raw())
+  os_name_impl()
 }
 
 ///|
-pub fn path_exists(path : String) -> Bool {
-  cm_exec_path_exists_raw(@utf8.encode(path)) != 0
+pub async fn path_exists(path : String) -> Bool noraise {
+  @fs.exists(path) catch {
+    _ => false
+  }
 }
 
 ///|
-pub fn git_bash() -> String {
+#cfg(platform="windows")
+fn git_bash_impl() -> String {
   @utf8.decode_lossy(cm_exec_git_bash_raw())
 }
 
 ///|
-pub fn write_temp(ext : String, content : String) -> String {
-  @utf8.decode_lossy(
-    cm_exec_write_temp_raw(@utf8.encode(ext), @utf8.encode(content)),
-  )
+#cfg(not(platform="windows"))
+fn git_bash_impl() -> String {
+  ""
 }
 
 ///|
-pub fn remove_file(path : String) -> Unit {
-  cm_exec_remove_raw(@utf8.encode(path))
+pub fn git_bash() -> String {
+  git_bash_impl()
+}
+
+///|
+fn sanitize_temp_ext(ext : String) -> String {
+  let out : Array[Byte] = []
+  for byte in @utf8.encode(ext) {
+    let v = byte.to_int()
+    let keep = (v >= 48 && v <= 57) ||
+      (v >= 65 && v <= 90) ||
+      (v >= 97 && v <= 122)
+    if !keep {
+      break
+    }
+    out.push(byte)
+  }
+  @utf8.decode_lossy(Bytes::from_array(out))
+}
+
+///|
+fn temp_dir() -> String {
+  for key in ["TMPDIR", "TEMP", "TMP"] {
+    match @env.get_env_var(key) {
+      Some(value) if value != "" => return value
+      _ => ()
+    }
+  }
+  if os_name() == "windows" {
+    "."
+  } else {
+    "/tmp"
+  }
+}
+
+///|
+fn trim_trailing_slashes(path : String) -> String {
+  let mut out = path
+  while out.length() > 1 && (out.has_suffix("/") || out.has_suffix("\\")) {
+    out = out[:out.length() - 1].to_owned()
+  }
+  out
+}
+
+///|
+fn ps1_payload(content_bytes : Bytes) -> Bytes {
+  let out : Array[Byte] = [b'\xef', b'\xbb', b'\xbf']
+  for byte in content_bytes {
+    out.push(byte)
+  }
+  Bytes::from_array(out)
+}
+
+///|
+/// Write a temporary script file and return its path (UTF-8). Returns empty on
+/// failure. `ext` is sanitized to ASCII letters/digits. PowerShell scripts get
+/// a UTF-8 BOM so Windows PowerShell 5.1 decodes non-ASCII source correctly.
+pub async fn write_temp(ext : String, content : String) -> String noraise {
+  let clean_ext = sanitize_temp_ext(ext)
+  let dir = trim_trailing_slashes(temp_dir())
+  let content_bytes = @utf8.encode(content)
+  let payload = if clean_ext == "ps1" {
+    ps1_payload(content_bytes)
+  } else {
+    content_bytes
+  }
+  let ext_part = if clean_ext == "" { "" } else { "." + clean_ext }
+  let stamp = @env.now().to_string()
+  for attempt in 0..<64 {
+    let path = dir + "/cm-exec-" + stamp + "-" + attempt.to_string() + ext_part
+    let ok = try {
+      @fs.write_file(path, payload, create_mode=CreateNew, permission=0o600)
+      true
+    } catch {
+      _ => false
+    }
+    if ok {
+      return path
+    }
+  }
+  ""
+}
+
+///|
+pub async fn remove_file(path : String) -> Unit noraise {
+  @fs.remove(path) catch {
+    _ => ()
+  }
 }
 
 ///|
