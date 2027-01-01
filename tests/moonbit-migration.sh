@@ -39,8 +39,8 @@ run_check() {
   fi
 }
 
-run_check 'c-surface' 'C_SURFACE_OK' python3 tests/linux/check_c_surface.py
 run_check 'moon-update' '' moon update
+run_check 'c-surface' 'C_SURFACE_OK' moon run --target native tools/c_surface
 run_check 'moon-check' '' moon check --target native
 run_check 'moon-build' '' moon build --target native
 run_check 'moon-test' '' moon test --target native

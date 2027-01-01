@@ -17,6 +17,7 @@
 | 7 | 本地改动（未提交） | `core/exec` 的 `os_name`、`path_exists`、POSIX `which`/`git_bash`、`write_temp`、`remove_file` 改用 MoonBit/`@fs`；`core/ipc` 的 `ensure_dir` 改用 `@fs.mkdir`，POSIX `spawn_detached` 参数解析改用 MoonBit（NUL 分隔 argv 传 C）；新增 11 个 native 单测。`core/exec/stub.c` 1200→1066 行，`core/ipc/ipc_stub.c` 1622→1442 行 |
 | 8 | 本地改动（未提交） | `core/ipc` 的行分帧与 blob 编解码迁到 MoonBit：`read_line`/`write_line` 在 `server.mbt` 实现 16 MiB 上限、LF 切分、CRLF 容忍、超长行排空、未消费尾部缓冲；C 仅保留 `cm_ipc_read_chunk`/`cm_ipc_read_error`/`cm_ipc_write_all` 原始块读写。删除 Windows/POSIX 两份 `cm_ipc_read_line`/`cm_ipc_write_line`/blob 编解码（约 270 行）；新增 3 个行协议单测。`core/ipc/ipc_stub.c` 1442→1171 行 |
 | 9 | 本地改动（未提交） | `core/exec` 捕获输出归一化迁到 MoonBit：C 的 Windows/POSIX 进程执行只返回原始输出字节，`normalize_captured_output` 在 MoonBit 侧处理 UTF-16 LE/BE BOM、UTF-8 BOM、代理对、孤立代理与嵌入式 NUL；删除 `utf16_to_utf8`/`normalize_output` 及两平台捕获点的归一化逻辑（约 90 行）；新增 4 个归一化单测。`core/exec/stub.c` 1066→973 行 |
+| 10 | 本地改动（未提交） | C surface ratchet 门禁从 Python/PowerShell 双实现收敛为 MoonBit 工具 `tools/c_surface`；删除 `tests/linux/check_c_surface.py` 与 `tests/c-surface.ps1`（113 行脚本），`.sh`/`.ps1` 门禁改为 `moon run --target native tools/c_surface`。C 行数不变 |
 
 迁移引入了 `moonbitlang/async@0.22.7` 及 `async/fs`、`async/stdio`，没有引入 Node
 运行时依赖。
@@ -28,8 +29,8 @@
 - Linux：批次 0–6 在 Docker 镜像中通过 32 个 native 单元测试、C surface 检查和 57 项
   smoke 检查；批次 7 后在 Linux 容器内验证通过 43 个 native 单元测试、C surface 检查和
   57 项 smoke 检查；批次 8 后为 46 个 native 单元测试、C surface 检查和 57 项 smoke 检查；
-  批次 9 后为 50 个 native 单元测试、C surface 检查和 57 项 smoke 检查。
-  `tests/linux/check_c_surface.py` 与 Windows `tests/c-surface.ps1` 使用同一基线。干净环境
+  批次 9 后为 50 个 native 单元测试、C surface 检查和 57 项 smoke 检查；批次 10 后 C surface
+  检查由 `tools/c_surface` 单一 MoonBit 实现执行（Linux/Windows 门禁共用）。干净环境
   需要先运行 `moon update`，入口已包含该步骤。
 - POSIX bash 门禁：`tests/moonbit-migration.sh` 是 `tests/moonbit-migration.ps1` 的 bash
   对应入口，依次运行 `c-surface`、`moon update`、`moon check`、`moon build`、`moon test`，

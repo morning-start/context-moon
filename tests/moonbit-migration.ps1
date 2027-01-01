@@ -52,8 +52,8 @@ function Run-Check([string]$name, [string[]]$argv, [string]$token) {
   }
 }
 
-Run-Check 'c-surface' @('powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root 'tests\c-surface.ps1')) 'C_SURFACE_OK'
 Run-Check 'moon-update' @('moon', 'update') ''
+Run-Check 'c-surface' @('moon', 'run', '--target', 'native', 'tools/c_surface') 'C_SURFACE_OK'
 Run-Check 'moon-check' @('moon', 'check', '--target', 'native') ''
 Run-Check 'moon-test' @('moon', 'test', '--target', 'native') ''
 

@@ -13,8 +13,8 @@ GitHub Actions 工作流是 `.github/workflows/linux-test.yml`。工作流在 `t
 
 Linux 测试（bash 门禁）包括：
 
-- `python3 tests/linux/check_c_surface.py`：检查 C 文件/行数 ratchet 基线；
 - `moon update`：刷新 MoonBit 包注册表并下载 `moonbitlang/async@0.22.7`；
+- `moon run --target native tools/c_surface`：检查 C 文件/行数 ratchet 基线（MoonBit 单一实现，Windows 门禁复用同一工具）；
 - `moon check --target native`：类型检查全部 native 包；
 - `moon build --target native`：构建仓库内全部 native 包；
 - `moon test --target native`：50 个 native 单元测试（Linux 平台）；
